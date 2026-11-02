@@ -1,0 +1,6 @@
+# An allow-list: nothing new slips into a build context by accident. Not the
+# local settings, not the secrets in transit, not the tests.
+*
+!tunnel/
+!base/
+!tools/

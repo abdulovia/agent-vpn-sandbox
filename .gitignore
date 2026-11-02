@@ -1,0 +1,7 @@
+# Local configuration and everything a run leaves behind.
+avs.env
+*.local
+test/scratch/
+*.pcap
+*.log
+.DS_Store
