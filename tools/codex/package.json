@@ -1,0 +1,8 @@
+{
+  "name": "avs-tool-codex",
+  "private": true,
+  "description": "Codex CLI for its tool image; versions and integrity live in package-lock.json",
+  "dependencies": {
+    "@openai/codex": "0.172.0"
+  }
+}

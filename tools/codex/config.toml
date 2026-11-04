@@ -1,0 +1,18 @@
+# Codex CLI inside the sandbox. `avs config edit codex` opens this file; it
+# lives in the home volume, so it survives upgrades of the image.
+#
+# The host's own Codex configuration is deliberately not copied here: on a
+# Mac it may be shared with desktop apps and refer to macOS paths.
+
+# The account token is a file in CODEX_HOME (a Docker volume): there is no
+# keyring in a container.
+cli_auth_credentials_store = "file"
+
+# Codex's own command sandbox stays on: bubblewrap inside the container.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
+[sandbox_workspace_write]
+# Commands may use the network: inside this container the only exit is the
+# tunnel, so this does not expose the host's address.
+network_access = true
