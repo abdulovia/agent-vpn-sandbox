@@ -1,0 +1,100 @@
+# agent-vpn-sandbox: two services in one network namespace.
+#
+#   tunnel   owns the namespace: sing-box with a TUN, and the firewall rule
+#            that leaves eth0 to sing-box alone;
+#   codex    joins it with `network_mode: service:tunnel`, unprivileged, with
+#            nothing of the host but the project directory and a home volume.
+#
+# The tunnel never starts without its profile, and the tool never starts
+# before the tunnel is healthy: `depends_on: service_healthy`.
+name: avs
+
+x-exit: &exit            # the address the outside world must see
+  AVS_EXPECT_V4: ${AVS_EXPECT_V4:?}
+  AVS_EXPECT_V6: ${AVS_EXPECT_V6:-}
+
+services:
+  tunnel:
+    build:
+      context: .
+      dockerfile: tunnel/Dockerfile
+    image: avs/tunnel:${AVS_TUNNEL_TAG:?}
+    cap_drop: [ALL]
+    # NET_ADMIN and NET_RAW for the firewall and the TUN; SETUID and SETGID
+    # only for the entrypoint's first moments, to become sing-box's own user.
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    network_mode: bridge
+    dns: [1.1.1.1]
+    read_only: true
+    tmpfs:
+      - /run:size=16m,mode=0755
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    # Docker Desktop reports its daemon default as "unconfined", so the
+    # profile is passed explicitly.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${AVS_ROOT:?}/vendor/seccomp/moby-v27.5.1-default.json
+    environment:
+      <<: *exit
+    secrets:
+      - tunnel_profile
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 30s
+      timeout: 30s
+      retries: 2
+      start_period: 20s
+      start_interval: 1s
+    restart: "no"
+
+  # Built, never started: every tool image is FROM it.
+  base:
+    build:
+      context: .
+      dockerfile: base/Dockerfile
+    image: avs/base:${AVS_BASE_TAG:?}
+
+  codex:
+    build:
+      context: .
+      dockerfile: tools/codex/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/codex:${AVS_CODEX_TAG:?}
+    network_mode: service:tunnel
+    depends_on:
+      tunnel:
+        condition: service_healthy
+    user: "${AVS_UID:-501}:${AVS_GID:-20}"
+    cap_drop: [ALL]
+    # The tool's own command sandbox needs unprivileged user namespaces.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${AVS_ROOT:?}/seccomp/userns.json
+    environment:
+      HOME: /home/dev
+      TERM: ${TERM:-xterm-256color}
+      LANG: C.UTF-8
+      TZ: ${AVS_TZ:-UTC}
+      <<: *exit
+    volumes:
+      - home:/home/dev
+      # The project at the same path it has on the host.
+      - type: bind
+        source: ${AVS_PROJECT:?}
+        target: /host${AVS_PROJECT:?}
+    tmpfs:
+      - /tmp:size=1g,mode=1777,exec
+      - /var/tmp:size=256m,mode=1777
+    init: true
+
+secrets:
+  tunnel_profile:
+    file: ${AVS_PROFILE_FILE:?}
+
+volumes:
+  home:
+    name: avs-home
