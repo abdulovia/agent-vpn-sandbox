@@ -8,3 +8,4 @@ TOOL_LOGIN_URL="https://auth.openai.com/codex/device"
 TOOL_LOGIN_PORTS=""
 TOOL_STATE="/home/dev/.codex"             # `avs auth export codex`
 TOOL_CONFIG="/home/dev/.codex/config.toml"
+TOOL_SIGNED_IN='test -s /home/dev/.codex/auth.json'
