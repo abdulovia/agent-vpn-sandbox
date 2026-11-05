@@ -1,0 +1,113 @@
+# core.sh — state and helpers every command relies on. Sourced by the launcher.
+
+PROJECT=avs
+TUNNEL=$PROJECT-tunnel
+SINGBOX_UID=590
+HOME_VOLUME=$PROJECT-home
+GATE=/usr/local/lib/avs/egress-check.sh
+
+# Per-invocation temporary directory (secrets in transit); removed on exit.
+TMPDIR_KIT=""
+# The profile of the running tunnel. One stable path for the life of the
+# tunnel: a new path on every launch would make compose see a changed
+# configuration and recreate the tunnel under running sessions. Removed once
+# no session is left.
+RUNDIR="${TMPDIR%/}/avs-run"
+PROFILE_SHA=""
+EXPECT_V4=""
+EXPECT_V6=""
+EXIT_PORT=""
+TUNNEL_OURS=0   # this invocation started the tunnel that runs now
+git_env=()      # the host's git identity, passed to the agent's commits
+tty=(-T)        # a terminal for the session when the launcher has one
+WATCHER=0       # watches the tunnel's health while an interactive session runs
+BROWSER_PID=0   # the temporary browser of the login
+
+say()  { echo "$(basename "$0"): $*" >&2; }
+die()  { say "$*"; exit 1; }
+
+# Images are named by a fingerprint of everything that goes into them, so a
+# changed pin, lockfile or script means a new image and an old one is never
+# reused by mistake.
+tag_of() { cat "$@" 2>/dev/null | shasum -a 256 | cut -c1-12; }
+TUNNEL_TAG="v$(tag_of "$ROOT/tunnel/Dockerfile" "$ROOT/tunnel/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
+BASE_TAG="v$(tag_of "$ROOT/base/Dockerfile" "$ROOT/base/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
+
+cleanup() {
+  [ "$WATCHER" -ne 0 ] && kill "$WATCHER" 2>/dev/null
+  [ "$BROWSER_PID" -ne 0 ] && kill "$BROWSER_PID" 2>/dev/null
+  [ -n "$TMPDIR_KIT" ] && rm -rf "$TMPDIR_KIT"
+  [ "$(cat "$RUNDIR/starting.lock" 2>/dev/null)" = "$$" ] && rm -f "$RUNDIR/starting.lock"
+  # Nothing of the sandbox keeps running because this launcher died on the way.
+  if [ "$TUNNEL_OURS" = 1 ] && [ "$(live_sessions)" -eq 0 ]; then
+    compose rm -sf tunnel >/dev/null 2>&1 || true
+  fi
+  # No tunnel, no other launcher building one: the profile copy is not needed.
+  if [ "$(tunnel_state)" = absent ] && [ ! -e "$RUNDIR/starting.lock" ]; then rm -rf "$RUNDIR"; fi
+  return 0
+}
+trap cleanup EXIT
+
+export AVS_ROOT="$ROOT"
+export AVS_TUNNEL_TAG="$TUNNEL_TAG" AVS_BASE_TAG="$BASE_TAG"
+# The directory the session sees as its project; compose mounts it at
+# /host/<the same path>. A session overrides this with its working directory.
+export AVS_PROJECT="${AVS_PROJECT:-$ROOT/test/scratch}"
+mkdir -p "$AVS_PROJECT" 2>/dev/null || true
+export AVS_UID="$(id -u)"
+export AVS_GID="$(id -g)"
+export AVS_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+
+compose() { docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" "$@"; }
+
+docker_ok() {
+  docker info >/dev/null 2>&1 || die "Docker is not running, or this user cannot reach its socket. Start Docker and try again."
+}
+
+sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
+
+# Runs a command holding the launcher's lock, so that two launches do not
+# build the tunnel at the same time. The lock holds the PID of its owner and
+# is treated as stale once that process is gone.
+with_lock() { # COMMAND...
+  local lock="$RUNDIR/starting.lock" i owner rc
+  for i in $(seq 1 60); do
+    if ( set -o noclobber; echo "$$" > "$lock" ) 2>/dev/null; then break; fi
+    owner="$(cat "$lock" 2>/dev/null || true)"
+    if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then rm -f "$lock"; continue; fi
+    sleep 1
+  done
+  [ "$(cat "$lock" 2>/dev/null)" = "$$" ] || die "another launch has held the tunnel's lock for over a minute."
+  "$@"
+  rc=$?
+  rm -f "$lock"
+  return "$rc"
+}
+
+# Commits the agent makes carry the host's own identity, as if made on the host.
+git_identity() {
+  local name email
+  name="$(git config --global user.name 2>/dev/null || true)"
+  email="$(git config --global user.email 2>/dev/null || true)"
+  if [ -z "$name" ] || [ -z "$email" ]; then
+    say "no user.name or user.email in the global git config: git commit inside the sandbox will fail."
+    return 0
+  fi
+  git_env=(-e "GIT_AUTHOR_NAME=$name" -e "GIT_AUTHOR_EMAIL=$email" -e "GIT_COMMITTER_NAME=$name" -e "GIT_COMMITTER_EMAIL=$email")
+}
+
+notify() { # TITLE TEXT
+  command -v osascript >/dev/null 2>&1 || return 0
+  osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true
+}
+
+# The address the host itself leaves from; empty when it cannot be learned.
+host_exit_v4() { curl -4 -s --max-time 8 https://api.ipify.org || true; }
+
+# 0 when the host itself leaves through the exit address (a VPN to the same
+# server is on). The exit check then cannot tell the sandbox's tunnel from the
+# host's own, and a green report would mean nothing.
+host_leaves_through_exit() {
+  [ -n "$EXPECT_V4" ] || return 1
+  [ "$(host_exit_v4)" = "$EXPECT_V4" ]
+}
