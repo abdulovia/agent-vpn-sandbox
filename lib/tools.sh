@@ -1,0 +1,48 @@
+# tools.sh — what a tool is and which image runs it.
+#
+# A tool is a directory tools/<id>/ with tool.sh, which sets:
+#   TOOL_NAME         for messages
+#   TOOL_BIN          the command
+#   TOOL_EXEC         the same, unattended: `avs exec <id> "…"`
+#   TOOL_LOGIN        the sign-in command, run inside the sandbox: `avs login <id>`
+#   TOOL_LOGIN_URL    the page the sign-in needs in a browser, if any
+#   TOOL_LOGIN_PORTS  ports the sign-in listens on for the browser's callback
+#   TOOL_STATE        files in the home volume that carry the account
+#   TOOL_CONFIG       the tool's configuration file
+#   TOOL_SIGNED_IN    a shell test, true once signed in
+
+tool_load() { # ID
+  local f="$ROOT/tools/$1/tool.sh"
+  [ -r "$f" ] || die "unknown tool: $1 (built in: $(tool_ids | tr '\n' ' '))"
+  TOOL_ID="$1"
+  . "$f"
+}
+
+tool_ids() { # the built-in tools, by name
+  local d
+  for d in "$ROOT"/tools/*/; do
+    [ -f "${d}tool.sh" ] && basename "$d"
+  done | sort
+}
+
+# The tool a bare `avs` starts: AVS_TOOL, else the first built-in by name.
+default_tool() {
+  if [ -n "${TOOL:-}" ]; then echo "$TOOL"; else tool_ids | head -n 1; fi
+}
+
+is_tool() { [ -f "$ROOT/tools/$1/tool.sh" ]; }
+
+# The tool image changes with the base image and with anything in its directory.
+tool_tag() { # ID
+  local d="$ROOT/tools/$1"
+  printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r f; do printf '%s\n' "--- $f"; cat "$f"; done; } | shasum -a 256 | cut -c1-12 )"
+}
+
+tool_image() { echo "avs/$1:$(tool_tag "$1")"; }
+
+# Exports the tags compose.yaml names the images by.
+export_tags() { # TOOL
+  local up
+  up="$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
+  export AVS_TUNNEL_TAG="$TUNNEL_TAG" AVS_BASE_TAG="$BASE_TAG" "AVS_${up}_TAG=$(tool_tag "$1")"
+}
