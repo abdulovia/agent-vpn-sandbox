@@ -19,6 +19,12 @@ services:
       context: .
       dockerfile: tunnel/Dockerfile
     image: avs/tunnel:${AVS_TUNNEL_TAG:?}
+    # What the running tunnel was built from, and whether it is a sign-in one.
+    labels:
+      avs.profile-sha: ${AVS_PROFILE_SHA:?}
+      avs.socks: ${AVS_SOCKS:-0}
+    # The tunnel is the last thing the kernel kills for memory.
+    oom_score_adj: -500
     cap_drop: [ALL]
     # NET_ADMIN and NET_RAW for the firewall and the TUN; SETUID and SETGID
     # only for the entrypoint's first moments, to become sing-box's own user.
@@ -70,6 +76,11 @@ services:
         condition: service_healthy
     user: "${AVS_UID:-501}:${AVS_GID:-20}"
     cap_drop: [ALL]
+    # Nothing of the image can be changed, and a runaway agent cannot take
+    # the host down: a ceiling on processes and on memory.
+    read_only: true
+    pids_limit: ${AVS_PIDS_LIMIT:-2048}
+    mem_limit: ${AVS_MEM_LIMIT:-2g}
     # The tool's own command sandbox needs unprivileged user namespaces.
     security_opt:
       - no-new-privileges:true
@@ -89,6 +100,7 @@ services:
     tmpfs:
       - /tmp:size=1g,mode=1777,exec
       - /var/tmp:size=256m,mode=1777
+      - /run:size=16m,mode=0755
     init: true
 
 secrets:
