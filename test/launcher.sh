@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# The launcher itself: the life of the tunnel, cleanup after a crash, the
+# agent's git identity, the limits of the container. Needs Docker and the
+# exit profile; no account. Takes several minutes: Docker marks a tunnel
+# unhealthy only after two failed checks.
+#   test/launcher.sh [TOOL]
+set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
+
+CS="$AVS_ROOT/agent-vpn-sandbox"
+EXIT="$AVS_EXPECT_V4"
+RUNDIR="${TMPDIR%/}/avs-run"
+WS="$AVS_ROOT/test/scratch"
+TOOL="${1:-codex}"
+mkdir -p "$WS"
+
+pass=0; fail=0
+ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
+bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
+log() { echo "== $* ($(date +%H:%M:%S))"; }
+oneoffs() { docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.oneoff=True"; }
+tid()     { docker inspect -f '{{.Id}}' "$TUNNEL" 2>/dev/null; }
+health()  { docker inspect -f '{{.State.Health.Status}}' "$TUNNEL" 2>/dev/null; }
+wait_for() { # SECONDS COMMAND-STRING — true once the command succeeds
+  local n="$1" cmd="$2" i
+  for i in $(seq 1 "$n"); do
+    if eval "$cmd"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+in_session() { docker exec "$1" sh -c "$2" 2>/dev/null; }
+
+launchers=()
+cleanup() {
+  local p ids
+  for p in ${launchers[@]+"${launchers[@]}"}; do kill "$p" 2>/dev/null; done
+  ids=$(oneoffs); [ -n "$ids" ] && docker rm -f $ids >/dev/null 2>&1
+  docker rm -f "$TUNNEL" >/dev/null 2>&1
+  rm -rf "$RUNDIR" "$dir/profile-modified.json"
+  return 0
+}
+trap cleanup EXIT
+
+# Starts a session that runs a command in the sandbox and stays for a while;
+# the launcher runs in the background. Prints the session's container.
+start_session() { # COMMAND-FOR-THE-SHELL
+  "$CS" shell "$TOOL" -c "$1" </dev/null >/dev/null 2>&1 &
+  launchers+=($!)
+  wait_for 150 'test "$(oneoffs | wc -l | tr -d " ")" -ge 1' || return 1
+  oneoffs | head -n 1
+}
+# A launch that must fail; prints its message (empty when it did not fail).
+failing_launch() { # COMMAND [ENV=VALUE...]
+  local out rc=0
+  out=$(env ${2:+"${@:2}"} "$CS" shell "$TOOL" -c "$1" 2>&1 </dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then printf '%s' "$out"; fi
+  return 0
+}
+healthy() { wait_for 150 'test "$(health)" = healthy'; }
+label()   { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$TUNNEL" 2>/dev/null; }
+
+log "a project path with a colon is refused"
+mkdir -p "$WS/a:b"
+out=$(cd "$WS/a:b" && "$CS" run "$TOOL" --version 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "colon"; then ok "refused with a message, nothing started"; else bad "expected a refusal, got exit $rc: $(printf '%s' "$out" | tail -n 1)"; fi
+rm -rf "$WS/a:b"
+
+log "the session: limits, read-only root, git identity, the project directory"
+name="$(git config --global user.name)"; email="$(git config --global user.email)"
+rm -f "$WS/from-the-session.txt"
+out=$(cd "$WS" && "$CS" shell "$TOOL" -c '
+  touch /usr/x 2>/dev/null && echo "rootfs writable" || echo "rootfs readonly"
+  echo "pids $(cat /sys/fs/cgroup/pids.max) memory $(cat /sys/fs/cgroup/memory.max)"
+  echo "project $(pwd)"
+  echo written > from-the-session.txt
+  cd /tmp && rm -rf r && git init -q r && cd r && git commit -q --allow-empty -m x && git log -1 --format="commit by %an <%ae>"
+' 2>&1 </dev/null)
+printf '%s\n' "$out" | grep -q "rootfs readonly"              && ok "the root filesystem is read-only"             || bad "the root filesystem is writable"
+printf '%s\n' "$out" | grep -q "pids 2048 memory 2147483648"   && ok "pids_limit 2048, mem_limit 2g"                 || bad "limits: $(printf '%s\n' "$out" | grep '^pids')"
+printf '%s\n' "$out" | grep -q "project /host$WS"              && ok "the project is mounted at /host/<its path>"    || bad "project path: $(printf '%s\n' "$out" | grep '^project')"
+[ "$(cat "$WS/from-the-session.txt" 2>/dev/null)" = "written" ] && ok "a file written inside is on the host"         || bad "the file written inside did not appear on the host"
+if [ -n "$name" ] && printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"; else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
+if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing is left after the session"; else bad "something is left after the session"; fi
+rm -f "$WS/from-the-session.txt"
+
+log "the tunnel is never recreated under a running session"
+A=$(start_session 'sleep 420') || bad "could not start session A"
+healthy && ok "session A runs over a healthy tunnel" || bad "no healthy tunnel for session A"
+id0=$(tid)
+msg=$(failing_launch true)
+if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a second launch reuses the tunnel, the container is the same"; else bad "a second launch: ${msg:-the tunnel was recreated}"; fi
+
+mod="$dir/profile-modified.json"
+( umask 077; jq -c '. + {host: "launcher-test"}' "$AVS_PROFILE_FILE" > "$mod" )
+msg=$(failing_launch true "AVS_PROFILE_JSON=$mod")
+if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a changed profile is not applied under a running session"; else bad "a changed profile under a session: ${msg:-the tunnel was recreated}"; fi
+
+docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$EXIT" -j DROP
+if wait_for 180 'test "$(health)" = unhealthy'; then ok "the tunnel became unhealthy (the exit server dropped inside the namespace)"; else bad "the tunnel did not become unhealthy"; fi
+msg=$(failing_launch true)
+if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
+  ok "a launch under an unhealthy tunnel waits, then fails, and leaves the tunnel and the session alone"
+else
+  bad "under an unhealthy tunnel: ${msg:-no failure}; tunnel same: $([ "$(tid)" = "$id0" ] && echo yes || echo no)"
+fi
+docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$EXIT" -j DROP
+if healthy; then ok "the tunnel recovered"; else bad "the tunnel did not recover"; fi
+[ "$(in_session "$A" "curl -s --max-time 15 https://api.ipify.org")" = "$EXIT" ] && ok "session A still leaves through the exit" || bad "session A lost its network"
+docker rm -f "$A" >/dev/null 2>&1
+if wait_for 90 'test -z "$(tid)"'; then ok "the tunnel went away with its last session"; else bad "the tunnel stayed after the last session"; fi
+
+( export AVS_PROFILE_JSON="$mod"; "$CS" shell "$TOOL" -c 'sleep 20' </dev/null >/dev/null 2>&1 ) &
+pidmod=$!; launchers+=("$pidmod")
+healthy || bad "the tunnel with the changed profile did not become healthy"
+want="$(shasum -a 256 "$mod" | awk '{print $1}')"
+if [ "$(label avs.profile-sha)" = "$want" ]; then ok "with no session left, the changed profile is served by a new tunnel"; else bad "the changed profile was not applied once no session was left"; fi
+wait "$pidmod" 2>/dev/null
+rm -f "$mod"
+
+log "what a crash leaves behind"
+sb_tunnel_up >/dev/null 2>&1; idA=$(tid)
+docker stop "$TUNNEL" >/dev/null 2>&1
+stale=$(mktemp -d "${TMPDIR%/}/avs.XXXXXX"); touch -t 202001010000 "$stale"
+msg=$(failing_launch true)
+if [ -z "$msg" ] && [ "$(tid)" != "$idA" ]; then ok "a stopped tunnel is replaced by a fresh one"; else bad "a stopped tunnel: $msg"; fi
+[ ! -e "$stale" ] && ok "a stale temporary directory is removed" || bad "a stale temporary directory is still there"
+
+sb_tunnel_up >/dev/null 2>&1; idB=$(tid)
+"$CS" shell "$TOOL" -c 'sleep 60' </dev/null >/dev/null 2>&1 &
+pB=$!; launchers+=("$pB")
+if ! wait_for 150 'test "$(oneoffs | wc -l | tr -d " ")" -ge 1'; then bad "no session over the young tunnel"; fi
+# Compared while the session is alive: after it the tunnel is gone by design.
+if [ "$(tid)" = "$idB" ]; then ok "a young tunnel without sessions is reused, not reaped"; else bad "a young tunnel: $([ -n "$(tid)" ] && echo replaced || echo gone)"; fi
+kill "$pB" 2>/dev/null
+ids=$(oneoffs); [ -n "$ids" ] && docker rm -f $ids >/dev/null 2>&1
+wait "$pB" 2>/dev/null
+
+C=$(start_session 'sleep 300'); pid=${launchers[${#launchers[@]}-1]}
+healthy || bad "no healthy tunnel (killed launcher case)"
+idC=$(tid)
+kill -9 "$pid" 2>/dev/null
+sleep 3
+if [ "$(tid)" = "$idC" ]; then ok "SIGKILL of the launcher leaves the tunnel and the session running (fail-closed, not dead)"; else bad "after SIGKILL of the launcher the tunnel is gone"; fi
+docker rm -f "$C" >/dev/null 2>&1
+log "  waiting two minutes for the leftover tunnel to count as old"
+sleep 125
+stale=$(mktemp -d "${TMPDIR%/}/avs.XXXXXX"); touch -t 202001010000 "$stale"
+msg=$(failing_launch true)
+if [ -z "$msg" ] && [ "$(tid)" != "$idC" ]; then ok "an old tunnel without sessions is replaced"; else bad "an old tunnel without sessions: $msg"; fi
+[ ! -e "$stale" ] && ok "and the stale temporary directory is removed" || bad "the stale temporary directory is still there"
+
+if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing of the sandbox is left running"; else bad "something of the sandbox is left running"; fi
+echo "RESULT pass=$pass fail=$fail"
+[ "$fail" -eq 0 ]
