@@ -27,6 +27,7 @@ cmd_run() { # TOOL ARGS...
   local tool="$1"; shift
   local rc=0
   start_environment "$tool"
+  if [ ${#tty[@]} -eq 0 ]; then watch_tunnel & WATCHER=$!; fi
   session "$tool" "$@" || rc=$?
   after_session
   exit "$rc"
@@ -48,15 +49,42 @@ cmd_shell() {
   local tool="$1"; shift
   local rc=0
   start_environment "$tool"
+  if [ ${#tty[@]} -eq 0 ]; then watch_tunnel & WATCHER=$!; fi
   if [ "$#" -eq 0 ]; then session "$tool" bash -l || rc=$?; else session "$tool" bash "$@" || rc=$?; fi
   after_session
   exit "$rc"
 }
 
-# After a session: the tunnel goes with its last one, so that nothing of the
-# sandbox keeps running.
+# While an interactive session runs, a notification when the tunnel loses its
+# exit and when it gets it back: the tool's own interface is not touched.
+watch_tunnel() {
+  local last="" st
+  while :; do
+    st="$(docker inspect -f '{{.State.Health.Status}}' "$TUNNEL" 2>/dev/null)" || st=absent
+    if [ "$st" != "$last" ]; then
+      if [ "$st" = unhealthy ]; then
+        notify "agent-vpn-sandbox: the tunnel lost its exit" "The sandbox has no network until the tunnel recovers."
+      elif [ "$st" = healthy ] && [ "$last" = unhealthy ]; then
+        notify "agent-vpn-sandbox: the tunnel recovered" "The exit is back."
+      fi
+      last="$st"
+    fi
+    sleep 5
+  done
+}
+
+# After a session: with the last one the tunnel goes too, so that nothing of
+# the sandbox keeps running — unless an idle timeout keeps it warm for a while.
 after_session() {
+  [ "$WATCHER" -ne 0 ] && { kill "$WATCHER" 2>/dev/null; WATCHER=0; }
   [ "$(live_sessions)" -eq 0 ] || return 0
+  if [ "$IDLE_STOP" -gt 0 ] && [ "$(tunnel_state)" = healthy ]; then
+    # A detached helper stops the tunnel once the timeout has passed.
+    nohup sh -c "sleep $((IDLE_STOP * 60)); [ \"\$(docker ps -q --filter \"label=com.docker.compose.project=$PROJECT\" --filter \"label=com.docker.compose.oneoff=True\" | wc -l)\" -eq 0 ] && docker rm -f $TUNNEL >/dev/null 2>&1; [ -z \"\$(docker ps -q --filter name=^/$TUNNEL\$)\" ] && rm -rf '$RUNDIR'" \
+      >/dev/null 2>&1 &
+    TUNNEL_OURS=0
+    return 0
+  fi
   compose rm -sf tunnel >/dev/null 2>&1 || true
   TUNNEL_OURS=0
   rm -rf "$RUNDIR"
