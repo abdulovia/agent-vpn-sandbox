@@ -171,3 +171,32 @@ cmd_uninstall() {
   rm -rf "$RUNDIR"
   echo "Removed: containers, volumes (the home volume with the accounts included) and images. The exit profile in the Keychain and the directory $ROOT are not touched."
 }
+
+# ---- a tool's configuration -------------------------------------------------
+
+cmd_config() { # TOOL show | edit | path
+  local tool="$1" f rc=0 img
+  tool_load "$tool"
+  docker_ok
+  [ -n "${TOOL_CONFIG:-}" ] || die "$TOOL_NAME does not say where it keeps its configuration."
+  docker volume inspect "$HOME_VOLUME" >/dev/null 2>&1 || die "the sandbox has not been created on this computer — run 'avs setup'."
+  img="$(tool_image "$tool")"
+  case "${2:-}" in
+    path)
+      echo "$TOOL_CONFIG, in the volume $HOME_VOLUME" ;;
+    show)
+      docker run --rm --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint cat "$img" "$TOOL_CONFIG" 2>/dev/null \
+        || echo "(the file does not exist yet: it appears on the first run)" ;;
+    edit)
+      umask 077
+      f="$(mktemp "${TMPDIR%/}/avs-config.XXXXXX")"
+      docker run --rm --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint cat "$img" "$TOOL_CONFIG" > "$f" 2>/dev/null || true
+      "${EDITOR:-vi}" "$f" || rc=$?
+      if [ "$rc" -ne 0 ]; then rm -f "$f"; die "the editor exited with $rc; the configuration is not changed."; fi
+      docker run --rm -i --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint sh "$img" \
+        -c "mkdir -p \"\$(dirname \"$TOOL_CONFIG\")\" && cat > \"$TOOL_CONFIG\"" < "$f"
+      rm -f "$f"
+      echo "Saved; it applies from the next session." ;;
+    *) usage 1 ;;
+  esac
+}

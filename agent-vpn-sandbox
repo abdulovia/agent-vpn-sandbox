@@ -23,6 +23,8 @@
 #                                          the exit profile (the Keychain, or AVS_PROFILE_JSON)
 #   agent-vpn-sandbox auth TOOL export | import
 #                                          a tool's account, encrypted with a passphrase
+#   agent-vpn-sandbox config TOOL show | edit | path
+#                                          the tool's configuration file, in the home volume
 #
 # Installed as `avs` as well. Settings: avs.env next to this file (see
 # avs.env.example); every AVS_* variable can also come from the environment.
@@ -59,7 +61,7 @@ for lib in core tunnel tools session verify manage secrets; do . "$ROOT/lib/$lib
 
 case "${1:-}" in
   ""|-h|--help|help) usage 0 ;;
-  run|exec|shell|status|verify|doctor|setup|auth)
+  run|exec|shell|status|verify|doctor|setup|auth|config)
     cmd="$1"; shift
     if is_tool "${1:-}"; then tool="$1"; shift; else tool="$(default_tool)"; fi
     "cmd_$cmd" "$tool" "$@" ;;
