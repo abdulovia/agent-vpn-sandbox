@@ -19,6 +19,10 @@
 #   agent-vpn-sandbox logs [--debug]       the tunnel's log; with --debug, sing-box at debug level
 #   agent-vpn-sandbox setup [TOOL]         build the images, then verify
 #   agent-vpn-sandbox upgrade | down | uninstall
+#   agent-vpn-sandbox profile set | export | import
+#                                          the exit profile (the Keychain, or AVS_PROFILE_JSON)
+#   agent-vpn-sandbox auth TOOL export | import
+#                                          a tool's account, encrypted with a passphrase
 #
 # Installed as `avs` as well. Settings: avs.env next to this file (see
 # avs.env.example); every AVS_* variable can also come from the environment.
@@ -49,16 +53,17 @@ TOOL="${AVS_TOOL:-}"
 
 usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-for lib in core tunnel tools session verify manage; do . "$ROOT/lib/$lib.sh"; done
+for lib in core tunnel tools session verify manage secrets; do . "$ROOT/lib/$lib.sh"; done
 
 # ---- entry ------------------------------------------------------------------
 
 case "${1:-}" in
   ""|-h|--help|help) usage 0 ;;
-  run|exec|shell|status|verify|doctor|setup)
+  run|exec|shell|status|verify|doctor|setup|auth)
     cmd="$1"; shift
     if is_tool "${1:-}"; then tool="$1"; shift; else tool="$(default_tool)"; fi
     "cmd_$cmd" "$tool" "$@" ;;
+  profile)   shift; cmd_profile "$@" ;;
   logs)      shift; cmd_logs "$@" ;;
   upgrade)   cmd_upgrade ;;
   down)      cmd_down ;;
