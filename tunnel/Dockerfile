@@ -33,10 +33,11 @@ RUN set -eu; \
     sing-box version | head -n 1
 
 COPY tunnel/entrypoint.sh /usr/local/bin/entrypoint.sh
-# The egress check is one script for every image; the list of outbound kinds
-# is one file for the tunnel and the launcher.
+# The egress check is one script for every image; the lists of the kinds of
+# outbound and endpoint are one pair of files for the tunnel and the launcher.
 COPY shared/egress-check.sh /usr/local/bin/healthcheck.sh
 COPY shared/outbound-types /usr/local/lib/avs/outbound-types
+COPY shared/endpoint-types /usr/local/lib/avs/endpoint-types
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -1,0 +1,3 @@
+# The kinds of sing-box endpoint a profile may name: a WireGuard interface
+# of the user's own, with one peer that is the exit. One word per line.
+wireguard

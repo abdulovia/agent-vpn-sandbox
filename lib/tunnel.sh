@@ -6,14 +6,14 @@ profile_available() {
   else /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w >/dev/null 2>&1; fi
 }
 
-profile_field() { # KEY FILE — the value, or nothing
-  plutil -extract "$1" raw -o - "$2" 2>/dev/null
+profile_field() { # JQ-EXPRESSION FILE — the value, or nothing
+  jq -r "$1 // empty" "$2" 2>/dev/null
 }
 
 # Reads the exit profile into the run directory and exports what compose.yaml
 # and the containers expect. Nothing is printed.
 load_profile() {
-  local sha
+  local sha addr
   [ -n "$PROFILE_SHA" ] && return 0
   umask 077
   mkdir -p "$RUNDIR" && chmod 700 "$RUNDIR"
@@ -25,12 +25,22 @@ load_profile() {
       > "$RUNDIR/tunnel_profile.new" 2>/dev/null \
       || die "no exit profile in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT). Set it with 'avs profile set' (the profile as JSON on stdin), 'pbpaste | avs profile import' from another computer, or AVS_PROFILE_JSON."
   fi
-  EXPECT_V4="$(profile_field exit.ipv4 "$RUNDIR/tunnel_profile.new")" \
-    || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no exit.ipv4."; }
-  EXPECT_V6="$(profile_field exit.ipv6 "$RUNDIR/tunnel_profile.new" 2>/dev/null || true)"
-  EXIT_HOST="$(profile_field outbound.server "$RUNDIR/tunnel_profile.new")" \
-    || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no outbound.server."; }
-  EXIT_PORT="$(profile_field outbound.server_port "$RUNDIR/tunnel_profile.new" 2>/dev/null || echo 443)"
+  if ! jq -e . "$RUNDIR/tunnel_profile.new" >/dev/null 2>&1; then
+    rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: not JSON."
+  fi
+  EXPECT_V4="$(profile_field .exit.ipv4 "$RUNDIR/tunnel_profile.new")"
+  [ -n "$EXPECT_V4" ] || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no exit.ipv4."; }
+  EXPECT_V6="$(profile_field .exit.ipv6 "$RUNDIR/tunnel_profile.new")"
+  # Where the tunnel connects: the outbound's server, or the endpoint's first peer.
+  if [ "$(profile_field 'has("endpoint")' "$RUNDIR/tunnel_profile.new")" = true ]; then
+    addr="$(profile_field '.endpoint.peers[0].address' "$RUNDIR/tunnel_profile.new")"
+    EXIT_HOST="${addr%:*}"; EXIT_PORT="${addr##*:}"
+    EXIT_HOST="${EXIT_HOST#[}"; EXIT_HOST="${EXIT_HOST%]}"
+  else
+    EXIT_HOST="$(profile_field .outbound.server "$RUNDIR/tunnel_profile.new")"
+    EXIT_PORT="$(profile_field '.outbound.server_port // 443' "$RUNDIR/tunnel_profile.new")"
+  fi
+  [ -n "$EXIT_HOST" ] && [ -n "$EXIT_PORT" ] || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no server to reach."; }
   sha="$(sha256 "$RUNDIR/tunnel_profile.new")"
   if [ "$sha" != "$(cat "$RUNDIR/tunnel_profile.sha" 2>/dev/null)" ] || [ ! -r "$RUNDIR/tunnel_profile" ]; then
     # The file itself may be world-readable: the private directory protects it

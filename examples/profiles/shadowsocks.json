@@ -1,0 +1,10 @@
+{
+  "exit": { "ipv4": "192.0.2.10" },
+  "outbound": {
+    "type": "shadowsocks",
+    "server": "192.0.2.10",
+    "server_port": 8388,
+    "method": "chacha20-ietf-poly1305",
+    "password": "the pre-shared key of the server"
+  }
+}

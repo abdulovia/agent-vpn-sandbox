@@ -1,0 +1,10 @@
+{
+  "exit": { "ipv4": "192.0.2.10" },
+  "outbound": {
+    "type": "ssh",
+    "server": "192.0.2.10",
+    "server_port": 22,
+    "user": "vpn",
+    "password": "the password of that account"
+  }
+}

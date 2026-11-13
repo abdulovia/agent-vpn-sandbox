@@ -1,0 +1,12 @@
+{
+  "exit": { "ipv4": "192.0.2.10" },
+  "outbound": {
+    "type": "tuic",
+    "server": "192.0.2.10",
+    "server_port": 443,
+    "uuid": "00000000-0000-0000-0000-000000000000",
+    "password": "the password of the server",
+    "congestion_control": "bbr",
+    "tls": { "enabled": true, "server_name": "vpn.example.com", "alpn": ["h3"] }
+  }
+}

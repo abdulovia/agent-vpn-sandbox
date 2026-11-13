@@ -66,7 +66,11 @@ export AVS_PROFILE_FILE="$dir/tunnel_profile"
 export AVS_PROFILE_SHA="$(sha256 "$AVS_PROFILE_FILE")"
 export AVS_EXPECT_V4="$(jq -r .server "$AVS_PROFILE_FILE")"
 export AVS_EXPECT_V6="$(jq -r '.exit.ipv6 // ""' "$AVS_PROFILE_FILE")"
-export AVS_EXIT_HOST="$(jq -r '.outbound.server' "$AVS_PROFILE_FILE")"
+if [ "$(jq -r 'if has("endpoint") then "endpoint" else "outbound" end' "$AVS_PROFILE_FILE")" = endpoint ]; then
+  _a="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")"; export AVS_EXIT_HOST="${_a%:*}"
+else
+  export AVS_EXIT_HOST="$(jq -r .outbound.server "$AVS_PROFILE_FILE")"
+fi
 export AVS_PROJECT="${AVS_PROJECT:-$AVS_ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT"
 # compose.yaml names the image of every tool; all of them must resolve.

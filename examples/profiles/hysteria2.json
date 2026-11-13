@@ -1,0 +1,10 @@
+{
+  "exit": { "ipv4": "192.0.2.10" },
+  "outbound": {
+    "type": "hysteria2",
+    "server": "192.0.2.10",
+    "server_port": 443,
+    "password": "the password of the server",
+    "tls": { "enabled": true, "server_name": "vpn.example.com" }
+  }
+}

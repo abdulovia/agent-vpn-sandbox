@@ -56,6 +56,7 @@ TOOL="${AVS_TOOL:-}"
 usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 for lib in core tunnel tools session verify manage secrets; do . "$ROOT/lib/$lib.sh"; done
+host_tools_ok
 
 # ---- entry ------------------------------------------------------------------
 

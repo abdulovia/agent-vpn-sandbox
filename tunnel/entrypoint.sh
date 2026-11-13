@@ -14,11 +14,12 @@
 #             from sing-box's own user. The rule goes in first; if it cannot be
 #             installed, nothing else starts.
 #
-# The profile is {"exit": {"ipv4": …, "ipv6": …}, "outbound": {one sing-box
-# outbound}}. The outbound is taken as the user wrote it, with three limits:
-# its type is one of the single-server kinds (shared/outbound-types), its tag
-# is fixed, and it names a server and a port. So nothing but a server of the
-# user's own can become the exit.
+# The profile is {"exit": {"ipv4": …, "ipv6": …}} plus one of two things:
+# "outbound", a sing-box outbound to one server (shared/outbound-types), or
+# "endpoint", a WireGuard interface with one peer that is the exit
+# (shared/endpoint-types). Either is taken as the user wrote it, under the
+# one tag the config refers to. So nothing but a server of the user's own can
+# become the exit.
 #
 # DNS is hijacked at the TUN and resolved over DoH through the tunnel; in
 # sing-box's current DNS format a server goes direct unless "detour" is set.
@@ -26,6 +27,10 @@
 # The container starts as root with only NET_ADMIN and NET_RAW: enough for the
 # firewall, not enough to read anything of the user's. sing-box itself then
 # runs as its own user, with those two capabilities kept as ambient ones.
+#
+#   entrypoint.sh            start the tunnel (the container's entry point)
+#   entrypoint.sh --check    validate the profile from stdin (or AVS_PROFILE)
+#                            and the config it renders to; no root, no network
 set -eu
 umask 077
 
@@ -39,49 +44,43 @@ IPT6=/usr/sbin/ip6tables-legacy
 SETPRIV=/bin/setpriv
 LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
 TYPES=/usr/local/lib/avs/outbound-types
-
-[ "$(id -u)" -eq 0 ] || { echo "tunnel: must start as root to install the firewall" >&2; exit 78; }
-[ -x /usr/local/bin/sing-box ] || { echo "tunnel: sing-box is not installed" >&2; exit 78; }
-mkdir -p /run/avs
-chmod 755 /run/avs
-
-# ---- firewall ---------------------------------------------------------------
-# Only flows that start here are judged by their owner: a connection that is
-# not allowed to begin never gets a reply, so every later packet of it is NEW
-# as well. Packets without a full socket, the acknowledgements and resets the
-# kernel sends for sing-box's own closed connections, are left alone.
-rule() { # iptables-binary -I | -C
-  if [ "$2" = "-I" ]; then
-    "$1" -w 5 -I OUTPUT 1 -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
-  else
-    "$1" -w 5 -C OUTPUT -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
-  fi
-}
-if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }; then
-  echo "tunnel: cannot install the firewall rule on eth0" >&2
-  exit 78
-fi
+ENDPOINT_TYPES=/usr/local/lib/avs/endpoint-types
 
 # ---- the profile ------------------------------------------------------------
-[ -r "$PROFILE" ] || { echo "tunnel: profile $PROFILE is missing" >&2; exit 78; }
-[ -r "$TYPES" ] || { echo "tunnel: $TYPES is missing" >&2; exit 78; }
-jq -e . "$PROFILE" >/dev/null 2>&1 || { echo "tunnel: the profile is not JSON" >&2; exit 78; }
+# Prints what is wrong with the profile, or nothing.
+profile_problem() {
+  local kind type list
+  jq -e . "$PROFILE" >/dev/null 2>&1 || { echo "the profile is not JSON"; return 0; }
+  if jq -e 'has("outbound") and has("endpoint")' "$PROFILE" >/dev/null 2>&1; then
+    echo "the profile has both an outbound and an endpoint: one of them is the exit"; return 0
+  fi
+  if jq -e 'has("outbound")' "$PROFILE" >/dev/null 2>&1; then kind=outbound; list="$TYPES"
+  elif jq -e 'has("endpoint")' "$PROFILE" >/dev/null 2>&1; then kind=endpoint; list="$ENDPOINT_TYPES"
+  else echo "the profile has neither an outbound nor an endpoint"; return 0; fi
+  type="$(jq -r ".$kind.type // \"\"" "$PROFILE")"
+  grep -qx -- "$type" "$list" || { echo "the $kind type of the profile is missing, or not one of the single-server kinds"; return 0; }
+  if [ "$kind" = outbound ]; then
+    jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' \
+      "$PROFILE" >/dev/null 2>&1 || echo "the outbound of the profile needs a server and a server_port"
+  else
+    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0 and (.[0].address | type == "string" and length > 0))' \
+      "$PROFILE" >/dev/null 2>&1 || echo "the endpoint of the profile needs an address and a first peer with an address"
+  fi
+}
 
-type="$(jq -r '.outbound.type // ""' "$PROFILE")"
-if ! grep -qx -- "$type" "$TYPES"; then
-  echo "tunnel: the outbound type of the profile is missing, or not one of the single-server kinds" >&2
-  exit 78
-fi
-if ! jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' \
-    "$PROFILE" >/dev/null 2>&1; then
-  echo "tunnel: the outbound of the profile needs a server and a server_port" >&2
-  exit 78
-fi
-# The outbound as the user wrote it, under the one tag the config refers to.
-outbound="$(jq -c '.outbound + {tag: "exit"}' "$PROFILE")"
-
-# ---- the config -------------------------------------------------------------
-cat > "$OUT" <<EOF
+# The config: the outbound or the endpoint under the one tag everything refers
+# to. With an endpoint, the only outbound is "block", so that sing-box adds no
+# implicit direct one.
+render() { # FILE
+  local outbounds endpoints
+  if jq -e 'has("endpoint")' "$PROFILE" >/dev/null 2>&1; then
+    outbounds='[{ "type": "block", "tag": "block" }]'
+    endpoints="[$(jq -c '.endpoint + {tag: "exit"}' "$PROFILE")]"
+  else
+    outbounds="[$(jq -c '.outbound + {tag: "exit"}' "$PROFILE")]"
+    endpoints='[]'
+  fi
+  cat > "$1" <<EOF
 {
   "log": { "level": "$LOG_LEVEL", "timestamp": true },
   "dns": {
@@ -98,9 +97,8 @@ cat > "$OUT" <<EOF
       "strict_route": true
     }
   ],
-  "outbounds": [
-    $outbound
-  ],
+  "outbounds": $outbounds,
+  "endpoints": $endpoints,
   "route": {
     "rules": [
       { "action": "sniff" },
@@ -112,16 +110,70 @@ cat > "$OUT" <<EOF
   }
 }
 EOF
+}
 
-if ! sing-box check -c "$OUT" >/dev/null 2>"$OUT.check"; then
-  echo "tunnel: the rendered config did not pass 'sing-box check':" >&2
-  # The complaint names fields, but a value may be in it: mask every quoted
-  # string and every long token before it reaches the log.
-  sed -E -e 's/"[^"]*"/"…"/g' -e 's/[A-Za-z0-9+/=_-]{16,}/<masked>/g' "$OUT.check" | head -n 5 >&2
-  rm -f "$OUT.check"
+# The complaint names fields, but a value may be in it: mask every quoted
+# string and every long token before it reaches the log.
+check_config() { # FILE
+  if sing-box check -c "$1" >/dev/null 2>"$1.check"; then rm -f "$1.check"; return 0; fi
+  sed -E -e 's/"[^"]*"/"…"/g' -e 's/[A-Za-z0-9+/=_-]{16,}/<masked>/g' "$1.check" | head -n 5 >&2
+  rm -f "$1.check"
+  return 1
+}
+
+# ---- --check: a profile validated on its own --------------------------------
+if [ "${1:-}" = "--check" ]; then
+  umask 077
+  OUT="$(mktemp)"
+  STDIN_COPY=""
+  trap 'rm -f "$OUT" "$STDIN_COPY"' EXIT
+  if [ -n "${AVS_PROFILE:-}" ]; then PROFILE="$AVS_PROFILE"; else STDIN_COPY="$(mktemp)"; cat > "$STDIN_COPY"; PROFILE="$STDIN_COPY"; fi
+  [ -r "$TYPES" ] && [ -r "$ENDPOINT_TYPES" ] || { echo "tunnel: the lists of kinds are missing" >&2; exit 78; }
+  [ -s "$PROFILE" ] || { echo "tunnel: --check reads the profile from stdin, or from the file in AVS_PROFILE" >&2; exit 78; }
+  if problem="$(profile_problem)" && [ -n "$problem" ]; then
+    echo "tunnel: $problem" >&2; exit 78
+  fi
+  OUT="$(mktemp)"
+  trap 'rm -f "$OUT"' EXIT
+  render "$OUT"
+  if check_config "$OUT"; then
+    echo "tunnel: the profile renders to a config sing-box accepts"
+    exit 0
+  fi
   exit 78
 fi
-rm -f "$OUT.check"
+
+# ---- the tunnel -------------------------------------------------------------
+[ "$(id -u)" -eq 0 ] || { echo "tunnel: must start as root to install the firewall" >&2; exit 78; }
+[ -x /usr/local/bin/sing-box ] || { echo "tunnel: sing-box is not installed" >&2; exit 78; }
+[ -r "$TYPES" ] && [ -r "$ENDPOINT_TYPES" ] || { echo "tunnel: the lists of kinds are missing" >&2; exit 78; }
+mkdir -p /run/avs
+chmod 755 /run/avs
+
+# Only flows that start here are judged by their owner: a connection that is
+# not allowed to begin never gets a reply, so every later packet of it is NEW
+# as well. Packets without a full socket, the acknowledgements and resets the
+# kernel sends for sing-box's own closed connections, are left alone.
+rule() { # iptables-binary -I | -C
+  if [ "$2" = "-I" ]; then
+    "$1" -w 5 -I OUTPUT 1 -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
+  else
+    "$1" -w 5 -C OUTPUT -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
+  fi
+}
+if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }; then
+  echo "tunnel: cannot install the firewall rule on eth0" >&2
+  exit 78
+fi
+
+[ -r "$PROFILE" ] || { echo "tunnel: profile $PROFILE is missing" >&2; exit 78; }
+if problem="$(profile_problem)" && [ -n "$problem" ]; then
+  echo "tunnel: $problem" >&2
+  exit 78
+fi
+
+render "$OUT"
+check_config "$OUT" || { echo "tunnel: the rendered config did not pass 'sing-box check':" >&2; exit 78; }
 # sing-box runs as another user, so the config must be readable by it; the
 # only processes in this container are sing-box and Docker's healthcheck.
 chmod 644 "$OUT"

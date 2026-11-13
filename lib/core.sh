@@ -61,6 +61,14 @@ export AVS_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p
 
 compose() { docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" "$@"; }
 
+# What the launcher itself needs on the host.
+host_tools_ok() {
+  local t
+  for t in docker jq curl; do
+    command -v "$t" >/dev/null 2>&1 || die "$t is not installed, and the launcher needs it on this computer."
+  done
+}
+
 docker_ok() {
   docker info >/dev/null 2>&1 || die "Docker is not running, or this user cannot reach its socket. Start Docker and try again."
 }

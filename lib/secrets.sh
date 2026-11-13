@@ -49,19 +49,31 @@ profile_read() { # prints the profile: the JSON file, or the Keychain item
   fi
 }
 
-# A profile is {"exit": {"ipv4": …, "ipv6": …}, "outbound": {one sing-box
-# outbound}}. Prints what is wrong with one, or nothing.
+# A profile is {"exit": {"ipv4": …, "ipv6": …}} plus one of two things:
+# "outbound", a sing-box outbound to one server, or "endpoint", a WireGuard
+# interface with one peer that is the exit. Prints what is wrong with one, or
+# nothing.
 profile_validate() { # FILE
-  local f="$1" v
-  v="$(profile_field exit.ipv4 "$f")" || { echo "exit.ipv4 is missing: the address the outside world must see"; return 1; }
-  printf '%s' "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "exit.ipv4 is not an IPv4 address"; return 1; }
-  v="$(profile_field outbound.type "$f")" || { echo "outbound.type is missing"; return 1; }
-  if ! grep -qx -- "$v" "$ROOT/shared/outbound-types"; then
-    echo "outbound.type \"$v\" is not one of the single-server kinds (shared/outbound-types)"; return 1
+  local f="$1" v kind list
+  jq -e . "$f" >/dev/null 2>&1 || { echo "it is not JSON"; return 1; }
+  v="$(jq -r '.exit.ipv4 // empty' "$f")"
+  printf '%s' "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "exit.ipv4 is missing, or not an IPv4 address: it is the address the outside world must see"; return 1; }
+  kind="$(jq -r 'if has("outbound") and has("endpoint") then "both" elif has("outbound") then "outbound" elif has("endpoint") then "endpoint" else "none" end' "$f")"
+  case "$kind" in
+    both) echo "the profile has both an outbound and an endpoint: one of them is the exit"; return 1 ;;
+    none) echo "the profile has neither an outbound nor an endpoint"; return 1 ;;
+  esac
+  list="$ROOT/shared/outbound-types"
+  [ "$kind" = endpoint ] && list="$ROOT/shared/endpoint-types"
+  v="$(jq -r ".$kind.type // empty" "$f")"
+  grep -qx -- "$v" "$list" || { echo "the $kind type is missing, or not one of the single-server kinds ($(basename "$list"))"; return 1; }
+  if [ "$kind" = outbound ]; then
+    jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' "$f" >/dev/null 2>&1 \
+      || { echo "the outbound needs a server and a server_port"; return 1; }
+  else
+    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0 and (.[0].address | type == "string" and length > 0))' "$f" >/dev/null 2>&1 \
+      || { echo "the endpoint needs an address and a first peer with an address"; return 1; }
   fi
-  v="$(profile_field outbound.server "$f")" || { echo "outbound.server is missing"; return 1; }
-  v="$(profile_field outbound.server_port "$f")" || { echo "outbound.server_port is missing"; return 1; }
-  case "$v" in ''|*[!0-9]*) echo "outbound.server_port is not a number"; return 1 ;; esac
   return 0
 }
 
