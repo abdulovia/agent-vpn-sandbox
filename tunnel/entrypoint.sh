@@ -14,6 +14,12 @@
 #             from sing-box's own user. The rule goes in first; if it cannot be
 #             installed, nothing else starts.
 #
+# The profile is {"exit": {"ipv4": …, "ipv6": …}, "outbound": {one sing-box
+# outbound}}. The outbound is taken as the user wrote it, with three limits:
+# its type is one of the single-server kinds (shared/outbound-types), its tag
+# is fixed, and it names a server and a port. So nothing but a server of the
+# user's own can become the exit.
+#
 # DNS is hijacked at the TUN and resolved over DoH through the tunnel; in
 # sing-box's current DNS format a server goes direct unless "detour" is set.
 #
@@ -31,6 +37,8 @@ CAPS="+net_admin,+net_raw"
 IPT=/usr/sbin/iptables-legacy
 IPT6=/usr/sbin/ip6tables-legacy
 SETPRIV=/bin/setpriv
+LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
+TYPES=/usr/local/lib/avs/outbound-types
 
 [ "$(id -u)" -eq 0 ] || { echo "tunnel: must start as root to install the firewall" >&2; exit 78; }
 [ -x /usr/local/bin/sing-box ] || { echo "tunnel: sing-box is not installed" >&2; exit 78; }
@@ -54,45 +62,28 @@ if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }
   exit 78
 fi
 
-# ---- config -----------------------------------------------------------------
+# ---- the profile ------------------------------------------------------------
 [ -r "$PROFILE" ] || { echo "tunnel: profile $PROFILE is missing" >&2; exit 78; }
+[ -r "$TYPES" ] || { echo "tunnel: $TYPES is missing" >&2; exit 78; }
+jq -e . "$PROFILE" >/dev/null 2>&1 || { echo "tunnel: the profile is not JSON" >&2; exit 78; }
 
-# The profile is the JSON with the fields of the exit server: server, port,
-# uuid, sni, publicKey, shortId, fingerprint, flow, serverIpv6. Every field is
-# validated by shape, so nothing untrusted reaches the config.
-field()  { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$PROFILE" | head -n 1; }
-number() { sed -n "s/.*\"$1\":\([0-9][0-9]*\).*/\1/p" "$PROFILE" | head -n 1; }
-require() { # NAME VALUE REGEX
-  printf '%s' "$2" | grep -Eq "$3" || {
-    echo "tunnel: field \"$1\" of the profile is missing or malformed" >&2; exit 78
-  }
-}
+type="$(jq -r '.outbound.type // ""' "$PROFILE")"
+if ! grep -qx -- "$type" "$TYPES"; then
+  echo "tunnel: the outbound type of the profile is missing, or not one of the single-server kinds" >&2
+  exit 78
+fi
+if ! jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' \
+    "$PROFILE" >/dev/null 2>&1; then
+  echo "tunnel: the outbound of the profile needs a server and a server_port" >&2
+  exit 78
+fi
+# The outbound as the user wrote it, under the one tag the config refers to.
+outbound="$(jq -c '.outbound + {tag: "exit"}' "$PROFILE")"
 
-server=$(field server)
-port=$(number port)
-uuid=$(field uuid)
-sni=$(field sni)
-pubkey=$(field publicKey)
-shortid=$(field shortId)
-fingerprint=$(field fingerprint)
-flow=$(field flow)
-
-require server      "$server"      '^[0-9]{1,3}(\.[0-9]{1,3}){3}$|^[0-9a-fA-F:]+$'
-require port        "$port"        '^[0-9]{1,5}$'
-require uuid        "$uuid"        '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-require sni         "$sni"         '^[A-Za-z0-9.-]+$'
-require publicKey   "$pubkey"      '^[A-Za-z0-9_-]{43}$'
-require shortId     "$shortid"     '^([0-9a-fA-F]{2}){1,8}$'
-require fingerprint "$fingerprint" '^[a-z0-9]+$'
-case "$flow" in
-  "")               flow_json="" ;;
-  xtls-rprx-vision) flow_json='"flow": "xtls-rprx-vision",' ;;
-  *) echo "tunnel: flow in the profile is not supported" >&2; exit 78 ;;
-esac
-
+# ---- the config -------------------------------------------------------------
 cat > "$OUT" <<EOF
 {
-  "log": { "level": "warn", "timestamp": true },
+  "log": { "level": "$LOG_LEVEL", "timestamp": true },
   "dns": {
     "servers": [
       { "type": "https", "tag": "doh", "server": "1.1.1.1", "detour": "exit" }
@@ -108,20 +99,7 @@ cat > "$OUT" <<EOF
     }
   ],
   "outbounds": [
-    {
-      "type": "vless",
-      "tag": "exit",
-      "server": "$server",
-      "server_port": $port,
-      "uuid": "$uuid",
-      ${flow_json}
-      "tls": {
-        "enabled": true,
-        "server_name": "$sni",
-        "utls": { "enabled": true, "fingerprint": "$fingerprint" },
-        "reality": { "enabled": true, "public_key": "$pubkey", "short_id": "$shortid" }
-      }
-    }
+    $outbound
   ],
   "route": {
     "rules": [
@@ -137,9 +115,9 @@ EOF
 
 if ! sing-box check -c "$OUT" >/dev/null 2>"$OUT.check"; then
   echo "tunnel: the rendered config did not pass 'sing-box check':" >&2
-  # Mask anything that could be a credential before it reaches the log.
-  sed -e 's/[0-9a-fA-F]\{8\}-[0-9a-fA-F]\{4\}-[0-9a-fA-F]\{4\}-[0-9a-fA-F]\{4\}-[0-9a-fA-F]\{12\}/<uuid>/g' \
-      -e 's/[A-Za-z0-9_-]\{43\}/<key>/g' "$OUT.check" | head -n 5 >&2
+  # The complaint names fields, but a value may be in it: mask every quoted
+  # string and every long token before it reaches the log.
+  sed -E -e 's/"[^"]*"/"…"/g' -e 's/[A-Za-z0-9+/=_-]{16,}/<masked>/g' "$OUT.check" | head -n 5 >&2
   rm -f "$OUT.check"
   exit 78
 fi

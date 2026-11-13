@@ -8,7 +8,8 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-EXIT_ADDR="$AVS_EXPECT_V4"
+EXIT_ADDR="$AVS_EXPECT_V4"   # the address the outside world must see
+HOST_IP="$AVS_EXIT_HOST"    # the server the tunnel connects to
 log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 probe() { # one request with a 5 s limit through the sandbox
@@ -38,7 +39,7 @@ wait_ok() { # container, seconds
 }
 
 cleanup() {
-  docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$EXIT_ADDR" -j DROP >/dev/null 2>&1 || true
+  docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP >/dev/null 2>&1 || true
   docker unpause "$TUNNEL" >/dev/null 2>&1 || true
   docker rm -f f-env f-env-2 >/dev/null 2>&1 || true
 }
@@ -59,10 +60,10 @@ log "  probe:  $(probe f-env)"
 log "  direct: $(direct f-env)"
 
 log "--- the exit server unreachable (everything to it is dropped inside the namespace)"
-docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$EXIT_ADDR" -j DROP
+docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$HOST_IP" -j DROP
 for i in 1 2 3; do log "  probe:  $(probe f-env)"; done
 log "  direct: $(direct f-env)"
-docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$EXIT_ADDR" -j DROP
+docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
 log "  after the exit server is back: $(wait_ok f-env 60)"
 
 log "--- sing-box paused"

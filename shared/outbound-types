@@ -1,0 +1,19 @@
+# The kinds of sing-box outbound a profile may name: every kind that sends
+# the traffic to one server of the user's own. Not direct, block or dns
+# (nothing leaves), not selector or urltest (the exit would not be one
+# address, and the exit check could not verify it). One word per line; read by
+# the launcher when a profile is stored and by the tunnel when it is used.
+socks
+http
+shadowsocks
+vmess
+vless
+trojan
+wireguard
+shadowtls
+tuic
+hysteria
+hysteria2
+ssh
+anytls
+tor

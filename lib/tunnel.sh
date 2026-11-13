@@ -6,6 +6,10 @@ profile_available() {
   else /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w >/dev/null 2>&1; fi
 }
 
+profile_field() { # KEY FILE — the value, or nothing
+  plutil -extract "$1" raw -o - "$2" 2>/dev/null
+}
+
 # Reads the exit profile into the run directory and exports what compose.yaml
 # and the containers expect. Nothing is printed.
 load_profile() {
@@ -21,10 +25,12 @@ load_profile() {
       > "$RUNDIR/tunnel_profile.new" 2>/dev/null \
       || die "no exit profile in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT). Set it with 'avs profile set' (the profile as JSON on stdin), 'pbpaste | avs profile import' from another computer, or AVS_PROFILE_JSON."
   fi
-  EXPECT_V4="$(plutil -extract server raw -o - "$RUNDIR/tunnel_profile.new" 2>/dev/null)" \
-    || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no server field."; }
-  EXPECT_V6="$(plutil -extract serverIpv6 raw -o - "$RUNDIR/tunnel_profile.new" 2>/dev/null || true)"
-  EXIT_PORT="$(plutil -extract port raw -o - "$RUNDIR/tunnel_profile.new" 2>/dev/null || echo 443)"
+  EXPECT_V4="$(profile_field exit.ipv4 "$RUNDIR/tunnel_profile.new")" \
+    || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no exit.ipv4."; }
+  EXPECT_V6="$(profile_field exit.ipv6 "$RUNDIR/tunnel_profile.new" 2>/dev/null || true)"
+  EXIT_HOST="$(profile_field outbound.server "$RUNDIR/tunnel_profile.new")" \
+    || { rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: no outbound.server."; }
+  EXIT_PORT="$(profile_field outbound.server_port "$RUNDIR/tunnel_profile.new" 2>/dev/null || echo 443)"
   sha="$(sha256 "$RUNDIR/tunnel_profile.new")"
   if [ "$sha" != "$(cat "$RUNDIR/tunnel_profile.sha" 2>/dev/null)" ] || [ ! -r "$RUNDIR/tunnel_profile" ]; then
     # The file itself may be world-readable: the private directory protects it
@@ -71,10 +77,10 @@ fw_rule_ok() { # the firewall of the tunnel namespace, as the entrypoint install
     && docker exec "$TUNNEL" ip6tables-legacy -C OUTPUT -o eth0 -m owner ! --uid-owner "$SINGBOX_UID" -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1
 }
 
-# TCP to the exit server's port from the host's own network, the path Docker uses.
+# TCP to the outbound server's port from the host's own network, the path Docker uses.
 exit_port_state() { # open | closed
   local rc=0
-  nc -z -G 6 "$EXPECT_V4" "$EXIT_PORT" >/dev/null 2>&1 || rc=$?
+  nc -z -G 6 "$EXIT_HOST" "$EXIT_PORT" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then echo open; else echo closed; fi
 }
 

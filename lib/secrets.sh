@@ -49,13 +49,29 @@ profile_read() { # prints the profile: the JSON file, or the Keychain item
   fi
 }
 
+# A profile is {"exit": {"ipv4": …, "ipv6": …}, "outbound": {one sing-box
+# outbound}}. Prints what is wrong with one, or nothing.
+profile_validate() { # FILE
+  local f="$1" v
+  v="$(profile_field exit.ipv4 "$f")" || { echo "exit.ipv4 is missing: the address the outside world must see"; return 1; }
+  printf '%s' "$v" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "exit.ipv4 is not an IPv4 address"; return 1; }
+  v="$(profile_field outbound.type "$f")" || { echo "outbound.type is missing"; return 1; }
+  if ! grep -qx -- "$v" "$ROOT/shared/outbound-types"; then
+    echo "outbound.type \"$v\" is not one of the single-server kinds (shared/outbound-types)"; return 1
+  fi
+  v="$(profile_field outbound.server "$f")" || { echo "outbound.server is missing"; return 1; }
+  v="$(profile_field outbound.server_port "$f")" || { echo "outbound.server_port is missing"; return 1; }
+  case "$v" in ''|*[!0-9]*) echo "outbound.server_port is not a number"; return 1 ;; esac
+  return 0
+}
+
 # Validates a profile and stores it in the Keychain. The secret reaches
 # `security` through its standard input, never through argv or a file of its own.
 profile_store() { # FILE
-  local f="$1" field
-  for field in server port uuid publicKey shortId; do
-    plutil -extract "$field" raw -o - "$f" >/dev/null 2>&1 || { rm -f "$f"; die "this is not an exit profile: the field $field is missing (the format is in the README)."; }
-  done
+  local f="$1" why
+  if ! why="$(profile_validate "$f")" || [ -n "$why" ]; then
+    rm -f "$f"; die "this is not an exit profile: $why (the format is in the README)."
+  fi
   /usr/bin/security -i > /dev/null 2>&1 <<EOF || { rm -f "$f"; die "cannot write to the Keychain."; }
 add-generic-password -U -s $PROFILE_SERVICE -a $PROFILE_ACCOUNT -w '$(tr -d '\n' < "$f")'
 EOF

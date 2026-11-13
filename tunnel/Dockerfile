@@ -11,10 +11,10 @@ ARG SINGBOX_SHA256_ARM64=60c04cc75eabc33a5fa4ca48ec2a73b6276be7e2d295615cc16f516
 ARG SINGBOX_SHA256_AMD64=002ddb6a750f9de0b4d3b6bfc57e4df1e94a14462754e9f3475ed3d2df95f0ab
 
 # iptables (with its match modules) and the legacy backend: the firewall that
-# makes eth0 sing-box's alone. curl: the egress check, which is the image's
-# healthcheck. setpriv: to run sing-box as its own user with ambient
-# capabilities.
-RUN apk add --no-cache ca-certificates curl iptables iptables-legacy setpriv
+# makes eth0 sing-box's alone. jq: to read the profile. curl: the egress
+# check, which is the image's healthcheck. setpriv: to run sing-box as its own
+# user with ambient capabilities.
+RUN apk add --no-cache ca-certificates curl iptables iptables-legacy jq setpriv
 
 RUN set -eu; \
     case "$(uname -m)" in \
@@ -33,8 +33,10 @@ RUN set -eu; \
     sing-box version | head -n 1
 
 COPY tunnel/entrypoint.sh /usr/local/bin/entrypoint.sh
-# The egress check is one script for every image.
+# The egress check is one script for every image; the list of outbound kinds
+# is one file for the tunnel and the launcher.
 COPY shared/egress-check.sh /usr/local/bin/healthcheck.sh
+COPY shared/outbound-types /usr/local/lib/avs/outbound-types
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

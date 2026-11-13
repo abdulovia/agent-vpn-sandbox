@@ -5,3 +5,4 @@ test/scratch/
 *.pcap
 *.log
 .DS_Store
+__pycache__/

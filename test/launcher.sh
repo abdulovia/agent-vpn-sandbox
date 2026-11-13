@@ -8,7 +8,8 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
 CS="$AVS_ROOT/agent-vpn-sandbox"
-EXIT="$AVS_EXPECT_V4"
+EXIT="$AVS_EXPECT_V4"      # the address the outside world must see
+HOST_IP="$AVS_EXIT_HOST"   # the server the tunnel connects to
 RUNDIR="${TMPDIR%/}/avs-run"
 WS="$AVS_ROOT/test/scratch"
 TOOL="${1:-codex}"
@@ -91,12 +92,14 @@ id0=$(tid)
 msg=$(failing_launch true)
 if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a second launch reuses the tunnel, the container is the same"; else bad "a second launch: ${msg:-the tunnel was recreated}"; fi
 
+# The same profile in other bytes: another meaning would be another exit.
 mod="$dir/profile-modified.json"
-( umask 077; jq -c '. + {host: "launcher-test"}' "$AVS_PROFILE_FILE" > "$mod" )
+( umask 077
+  if cmp -s <(jq -c . "$AVS_PROFILE_FILE") "$AVS_PROFILE_FILE"; then jq . "$AVS_PROFILE_FILE" > "$mod"; else jq -c . "$AVS_PROFILE_FILE" > "$mod"; fi )
 msg=$(failing_launch true "AVS_PROFILE_JSON=$mod")
 if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a changed profile is not applied under a running session"; else bad "a changed profile under a session: ${msg:-the tunnel was recreated}"; fi
 
-docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$EXIT" -j DROP
+docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$HOST_IP" -j DROP
 if wait_for 180 'test "$(health)" = unhealthy'; then ok "the tunnel became unhealthy (the exit server dropped inside the namespace)"; else bad "the tunnel did not become unhealthy"; fi
 msg=$(failing_launch true)
 if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
@@ -104,7 +107,7 @@ if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0
 else
   bad "under an unhealthy tunnel: ${msg:-no failure}; tunnel same: $([ "$(tid)" = "$id0" ] && echo yes || echo no)"
 fi
-docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$EXIT" -j DROP
+docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
 if healthy; then ok "the tunnel recovered"; else bad "the tunnel did not recover"; fi
 [ "$(in_session "$A" "curl -s --max-time 15 https://api.ipify.org")" = "$EXIT" ] && ok "session A still leaves through the exit" || bad "session A lost its network"
 docker rm -f "$A" >/dev/null 2>&1
