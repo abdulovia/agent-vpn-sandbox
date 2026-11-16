@@ -77,6 +77,36 @@ profile_validate() { # FILE
   return 0
 }
 
+# The first IPv4 address of a name, resolved on this computer.
+resolve_v4() { # HOST
+  local h="$1" a
+  if printf '%s' "$h" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then echo "$h"; return 0; fi
+  a="$(dig +short +time=3 +tries=1 A "$h" 2>/dev/null | grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' | head -n 1)"
+  [ -n "$a" ] || a="$(getent ahostsv4 "$h" 2>/dev/null | awk '{print $1; exit}')"
+  [ -n "$a" ] || a="$(python3 -I -c 'import socket, sys; print(socket.gethostbyname(sys.argv[1]))' "$h" 2>/dev/null)"
+  [ -n "$a" ] || die "cannot resolve $h on this computer: give the profile an IP address as the server."
+  echo "$a"
+}
+
+# A profile with its server pinned to an address. Inside the tunnel a name
+# could not be looked up without the tunnel already being up, so a name is
+# resolved once, here, and replaced. Where the protocol needs a server name
+# for TLS and the profile gives none, the name is kept for that.
+profile_pin() { # FILE — the pinned profile on stdout
+  local f="$1" host ip
+  if [ "$(jq -r 'has("endpoint")' "$f")" = true ]; then
+    host="$(jq -r '.endpoint.peers[0].address' "$f")"; host="${host%:*}"
+    case "$host" in \[*\]) host="${host#\[}"; host="${host%\]}" ;; esac
+    ip="$(resolve_v4 "$host")"
+    jq --arg a "$ip" '.endpoint.peers[0].address = ($a + ":" + (.endpoint.peers[0].address | split(":") | last))' "$f"
+  else
+    host="$(jq -r '.outbound.server' "$f")"
+    ip="$(resolve_v4 "$host")"
+    jq --arg ip "$ip" --arg name "$host" \
+      '.outbound.server = $ip | if (.outbound.tls.enabled // false) and ((.outbound.tls.server_name // "") == "") then .outbound.tls.server_name = $name else . end' "$f"
+  fi
+}
+
 # Validates a profile and stores it in the Keychain. The secret reaches
 # `security` through its standard input, never through argv or a file of its own.
 profile_store() { # FILE
@@ -84,6 +114,9 @@ profile_store() { # FILE
   if ! why="$(profile_validate "$f")" || [ -n "$why" ]; then
     rm -f "$f"; die "this is not an exit profile: $why (the format is in the README)."
   fi
+  if ! profile_pin "$f" > "$f.pinned"; then rm -f "$f" "$f.pinned"; exit 1; fi
+  mv "$f.pinned" "$f"
+  chmod 600 "$f"
   /usr/bin/security -i > /dev/null 2>&1 <<EOF || { rm -f "$f"; die "cannot write to the Keychain."; }
 add-generic-password -U -s $PROFILE_SERVICE -a $PROFILE_ACCOUNT -w '$(tr -d '\n' < "$f")'
 EOF
@@ -97,7 +130,7 @@ cmd_profile() {
       local f; f="$(mktemp "${TMPDIR%/}/avs-profile.XXXXXX")"
       cat > "$f"
       profile_store "$f"
-      echo "The exit profile is in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT)." ;;
+      echo "The exit profile is in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT); its server is pinned to an address." ;;
     export)
       say "the profile leaves on stdout, encrypted (for example into the clipboard through pbcopy)."
       profile_read | secret_export
