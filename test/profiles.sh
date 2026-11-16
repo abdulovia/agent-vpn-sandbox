@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Every example profile must pass the tunnel's --check: the structure the
+# tunnel accepts, and a config sing-box accepts. The bad shapes must fail.
+# Needs Docker; no exit server, no account.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT/lib/core.sh"
+trap - EXIT
+docker_ok
+
+pass=0; fail=0
+ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
+bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
+
+docker build -q -t "avs/tunnel:$TUNNEL_TAG" -f "$ROOT/tunnel/Dockerfile" "$ROOT" >/dev/null
+check() { docker run --rm -i --entrypoint /usr/local/bin/entrypoint.sh "avs/tunnel:$TUNNEL_TAG" --check; }
+
+echo "== the examples"
+for f in "$ROOT"/examples/profiles/*.json; do
+  if out="$(check < "$f" 2>&1)"; then ok "$(basename "$f"): $out"; else bad "$(basename "$f"): $out"; fi
+done
+
+echo "== what must be refused"
+must_fail() { # LABEL JSON
+  local out rc=0
+  out="$(printf '%s' "$2" | check 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then ok "$1: $out"; else bad "$1: accepted"; fi
+}
+must_fail "not JSON" '{'
+must_fail "neither an outbound nor an endpoint" '{"exit":{"ipv4":"192.0.2.10"}}'
+must_fail "both an outbound and an endpoint" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"trojan","server":"192.0.2.10","server_port":443,"password":"x"},"endpoint":{"type":"wireguard"}}'
+must_fail "direct as the exit" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"direct"}}'
+must_fail "no server" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"trojan","server_port":443,"password":"x"}}'
+
+echo "RESULT pass=$pass fail=$fail"
+[ "$fail" -eq 0 ]
