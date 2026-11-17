@@ -10,6 +10,7 @@
 #   TOOL_STATE        files in the home volume that carry the account
 #   TOOL_CONFIG       the tool's configuration file
 #   TOOL_SIGNED_IN    a shell test, true once signed in
+# docs/tools.md describes the fields and what each built-in tool does.
 
 tool_load() { # ID
   local f="$ROOT/tools/$1/tool.sh"
@@ -45,4 +46,35 @@ export_tags() { # TOOL
   local up
   up="$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
   export AVS_TUNNEL_TAG="$TUNNEL_TAG" AVS_BASE_TAG="$BASE_TAG" "AVS_${up}_TAG=$(tool_tag "$1")"
+}
+
+# ---- the tools command ------------------------------------------------------
+
+cmd_tools() { # [list | info TOOL]
+  case "${1:-list}" in
+    list)
+      local id where
+      printf '%-10s %-22s %-9s %s\n' TOOL NAME ORIGIN COMMAND
+      for id in $(tool_ids); do
+        tool_load "$id"; where=built-in
+        printf '%-10s %-22s %-9s %s\n' "$id" "$TOOL_NAME" "$where" "$TOOL_BIN"
+      done ;;
+    info)
+      [ -n "${2:-}" ] || die "which tool? 'avs tools info claude'"
+      tool_load "$2"
+      echo "id:         $2"
+      echo "name:       $TOOL_NAME"
+      echo "command:    $TOOL_BIN"
+      echo "unattended: $TOOL_EXEC"
+      echo "sign-in:    ${TOOL_LOGIN:-none}"
+      [ -z "${TOOL_LOGIN_URL:-}" ] || echo "  its page: $TOOL_LOGIN_URL"
+      echo "state:      ${TOOL_STATE:-nothing in the home volume}"
+      echo "config:     ${TOOL_CONFIG:-none}"
+      case "$(signed_in "$2")" in
+        yes)    echo "account:    signed in" ;;
+        no)     echo "account:    not signed in — 'avs login $2'" ;;
+        unknown) echo "account:    unknown" ;;
+      esac ;;
+    *) usage 1 ;;
+  esac
 }

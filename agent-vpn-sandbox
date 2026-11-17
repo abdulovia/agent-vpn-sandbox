@@ -13,6 +13,7 @@
 #   agent-vpn-sandbox run TOOL [args…]     the same, explicit
 #   agent-vpn-sandbox exec TOOL "prompt"   one prompt in, the answer out
 #   agent-vpn-sandbox shell [-c CMD]       an ordinary shell inside the sandbox, in this directory
+#   agent-vpn-sandbox tools [info TOOL]    the tools this checkout knows, and how each signs in
 #   agent-vpn-sandbox status [TOOL]        Docker, images, profile, tunnel, sessions, account
 #   agent-vpn-sandbox verify [TOOL]        the firewall, the tool's own sandbox, attempts to leave
 #   agent-vpn-sandbox doctor [TOOL]        what is missing, in order
@@ -66,6 +67,7 @@ case "${1:-}" in
     cmd="$1"; shift
     if is_tool "${1:-}"; then tool="$1"; shift; else tool="$(default_tool)"; fi
     "cmd_$cmd" "$tool" "$@" ;;
+  tools)     shift; cmd_tools "$@" ;;
   profile)   shift; cmd_profile "$@" ;;
   logs)      shift; cmd_logs "$@" ;;
   upgrade)   cmd_upgrade ;;
