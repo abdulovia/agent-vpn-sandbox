@@ -122,7 +122,13 @@ ensure_images() { # TOOL
   for img in "avs/tunnel:$TUNNEL_TAG" "avs/base:$BASE_TAG" "avs/$tool:$(tool_tag "$tool")"; do
     docker image inspect "$img" >/dev/null 2>&1 && continue
     say "building the images (the first run, or changed inputs; needs the network)…"
-    compose build tunnel base "$tool" 2>&1 | tail -n 3
+    # One after another: a tool image is FROM the base image, which has to
+    # exist before compose resolves it.
+    local svc rc=0
+    for svc in tunnel base "$tool"; do
+      compose build "$svc" 2>&1 | tail -n 3 || rc=$?
+    done
+    [ "$rc" -eq 0 ] || die "the images could not be built."
     break
   done
 }

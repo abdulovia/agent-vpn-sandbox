@@ -143,9 +143,12 @@ cmd_setup() { # [TOOL]
 
 cmd_upgrade() {
   docker_ok
-  local t img
+  local t img svc rc=0
   say "rebuilding every image without the cache (needs the network)…"
-  compose build --pull --no-cache tunnel base $(tool_ids | tr '\n' ' ') 2>&1 | tail -n 3
+  for svc in tunnel base $(tool_ids | tr '\n' ' '); do
+    compose build --pull --no-cache "$svc" 2>&1 | tail -n 3 || rc=$?
+  done
+  [ "$rc" -eq 0 ] || die "the images could not be rebuilt."
   docker images --format '{{.Repository}}:{{.Tag}}' | grep '^avs/' | grep -v ":$TUNNEL_TAG\$\|:$BASE_TAG\$" \
     | while read -r img; do
         for t in $(tool_ids); do [ "$img" = "$(tool_image "$t")" ] && continue 2; done

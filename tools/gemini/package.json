@@ -1,0 +1,8 @@
+{
+  "name": "avs-tool-gemini",
+  "private": true,
+  "description": "Gemini CLI for its tool image; versions and integrity live in package-lock.json",
+  "dependencies": {
+    "@google/gemini-cli": "0.71.1"
+  }
+}

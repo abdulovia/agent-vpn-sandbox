@@ -1,17 +1,51 @@
-# agent-vpn-sandbox: two services in one network namespace.
+# agent-vpn-sandbox: the tunnel, and the tools that share its network namespace.
 #
 #   tunnel   owns the namespace: sing-box with a TUN, and the firewall rule
 #            that leaves eth0 to sing-box alone;
-#   codex    joins it with `network_mode: service:tunnel`, unprivileged, with
+#   <tool>   joins it with `network_mode: service:tunnel`, unprivileged, with
 #            nothing of the host but the project directory and a home volume.
 #
-# The tunnel never starts without its profile, and the tool never starts
-# before the tunnel is healthy: `depends_on: service_healthy`.
+# The tunnel never starts without its profile, and a tool never starts before
+# the tunnel is healthy: `depends_on: service_healthy`.
 name: avs
 
 x-exit: &exit            # the address the outside world must see
   AVS_EXPECT_V4: ${AVS_EXPECT_V4:?}
   AVS_EXPECT_V6: ${AVS_EXPECT_V6:-}
+
+x-tool: &tool            # what every tool container is given
+  network_mode: service:tunnel
+  depends_on:
+    tunnel:
+      condition: service_healthy
+  user: "${AVS_UID:-501}:${AVS_GID:-20}"
+  cap_drop: [ALL]
+  # Nothing of the image can be changed, and a runaway agent cannot take the
+  # host down: a ceiling on processes and on memory.
+  read_only: true
+  pids_limit: ${AVS_PIDS_LIMIT:-2048}
+  mem_limit: ${AVS_MEM_LIMIT:-2g}
+  # The tool's own command sandbox needs unprivileged user namespaces.
+  security_opt:
+    - no-new-privileges:true
+    - seccomp=${AVS_ROOT:?}/seccomp/userns.json
+  environment:
+    HOME: /home/dev
+    TERM: ${TERM:-xterm-256color}
+    LANG: C.UTF-8
+    TZ: ${AVS_TZ:-UTC}
+    <<: *exit
+  volumes:
+    - home:/home/dev
+    # The project at the same path it has on the host.
+    - type: bind
+      source: ${AVS_PROJECT:?}
+      target: /host${AVS_PROJECT:?}
+  tmpfs:
+    - /tmp:size=1g,mode=1777,exec
+    - /var/tmp:size=256m,mode=1777
+    - /run:size=16m,mode=0755
+  init: true
 
 services:
   tunnel:
@@ -64,44 +98,40 @@ services:
     image: avs/base:${AVS_BASE_TAG:?}
 
   codex:
+    <<: *tool
     build:
       context: .
       dockerfile: tools/codex/Dockerfile
       args:
         BASE_TAG: ${AVS_BASE_TAG:?}
     image: avs/codex:${AVS_CODEX_TAG:?}
-    network_mode: service:tunnel
-    depends_on:
-      tunnel:
-        condition: service_healthy
-    user: "${AVS_UID:-501}:${AVS_GID:-20}"
-    cap_drop: [ALL]
-    # Nothing of the image can be changed, and a runaway agent cannot take
-    # the host down: a ceiling on processes and on memory.
-    read_only: true
-    pids_limit: ${AVS_PIDS_LIMIT:-2048}
-    mem_limit: ${AVS_MEM_LIMIT:-2g}
-    # The tool's own command sandbox needs unprivileged user namespaces.
-    security_opt:
-      - no-new-privileges:true
-      - seccomp=${AVS_ROOT:?}/seccomp/userns.json
-    environment:
-      HOME: /home/dev
-      TERM: ${TERM:-xterm-256color}
-      LANG: C.UTF-8
-      TZ: ${AVS_TZ:-UTC}
-      <<: *exit
-    volumes:
-      - home:/home/dev
-      # The project at the same path it has on the host.
-      - type: bind
-        source: ${AVS_PROJECT:?}
-        target: /host${AVS_PROJECT:?}
-    tmpfs:
-      - /tmp:size=1g,mode=1777,exec
-      - /var/tmp:size=256m,mode=1777
-      - /run:size=16m,mode=0755
-    init: true
+
+  claude:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/claude/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/claude:${AVS_CLAUDE_TAG:?}
+
+  gemini:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/gemini/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/gemini:${AVS_GEMINI_TAG:?}
+
+  copilot:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/copilot/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/copilot:${AVS_COPILOT_TAG:?}
 
 secrets:
   tunnel_profile:
