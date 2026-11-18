@@ -59,16 +59,17 @@ export AVS_UID="$(id -u)"
 export AVS_GID="$(id -g)"
 export AVS_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
 
-# The tools a user added (tools.d/) come from a compose file the launcher
-# generated for them; it extends the shape every tool service has.
+# Two compose files may be added to the launcher's own: one for the tools a
+# user added (tools.d/, which extends the shape every tool service has), and
+# one for the ports a sign-in publishes, for the life of that tunnel only.
 AVS_USER_TOOLS=""
 [ -f "$ROOT/tools.d/compose.yaml" ] && AVS_USER_TOOLS=1
+AVS_LOGIN=""
 compose() {
-  if [ -n "$AVS_USER_TOOLS" ]; then
-    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" -f "$ROOT/tools.d/compose.yaml" "$@"
-  else
-    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" "$@"
-  fi
+  local -a files=(-f "$ROOT/compose.yaml")
+  [ -z "$AVS_USER_TOOLS" ] || files+=(-f "$ROOT/tools.d/compose.yaml")
+  [ -z "$AVS_LOGIN" ] || files+=(-f "$RUNDIR/compose.login.yaml")
+  docker compose --project-directory "$ROOT" "${files[@]}" "$@"
 }
 
 # What the launcher itself needs on the host.
