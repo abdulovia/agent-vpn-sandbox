@@ -24,6 +24,11 @@
 # DNS is hijacked at the TUN and resolved over DoH through the tunnel; in
 # sing-box's current DNS format a server goes direct unless "detour" is set.
 #
+# With AVS_SOCKS=1 (the tunnel of `avs login`) a SOCKS inbound is added,
+# reachable only through the published port, for the browser step of a sign-in.
+# Its connections are ordinary sockets of sing-box's user, so they leave
+# through the tunnel like any other.
+#
 # The container starts as root with only NET_ADMIN and NET_RAW: enough for the
 # firewall, not enough to read anything of the user's. sing-box itself then
 # runs as its own user, with those two capabilities kept as ambient ones.
@@ -44,6 +49,9 @@ IPT6=/usr/sbin/ip6tables-legacy
 SETPRIV=/bin/setpriv
 LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
 TYPES=/usr/local/lib/avs/outbound-types
+SOCKS="${AVS_SOCKS:-0}"
+SOCKS_PEER="${AVS_SOCKS_PEER:-}"
+socks_inbound=""
 ENDPOINT_TYPES=/usr/local/lib/avs/endpoint-types
 
 # ---- the profile ------------------------------------------------------------
@@ -89,6 +97,7 @@ render() { # FILE
     ]
   },
   "inbounds": [
+    $socks_inbound
     {
       "type": "tun",
       "tag": "tun-in",
@@ -164,6 +173,21 @@ rule() { # iptables-binary -I | -C
 if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }; then
   echo "tunnel: cannot install the firewall rule on eth0" >&2
   exit 78
+fi
+
+# ---- the sign-in proxy, only for the tunnel of `avs login` -------------------
+if [ "$SOCKS" = 1 ]; then
+  # The published port arrives through the Docker gateway, which is this
+  # container's default gateway. Every other source (other containers of the
+  # stock bridge, for one) is dropped.
+  SOCKS_PEER="${AVS_SOCKS_PEER:-$(ip -4 route show default 2>/dev/null | awk 'NR == 1 { print $3 }')}"
+  [ -n "$SOCKS_PEER" ] || { echo "tunnel: cannot find the gateway for the sign-in proxy rule" >&2; exit 78; }
+  if ! { "$IPT" -w 5 -I INPUT 1 -p tcp --dport 1080 ! -s "$SOCKS_PEER" -j DROP \
+         && "$IPT" -w 5 -C INPUT -p tcp --dport 1080 ! -s "$SOCKS_PEER" -j DROP; }; then
+    echo "tunnel: cannot restrict the sign-in proxy to the gateway" >&2
+    exit 78
+  fi
+  socks_inbound='{ "type": "socks", "tag": "socks-in", "listen": "0.0.0.0", "listen_port": 1080 },'
 fi
 
 [ -r "$PROFILE" ] || { echo "tunnel: profile $PROFILE is missing" >&2; exit 78; }

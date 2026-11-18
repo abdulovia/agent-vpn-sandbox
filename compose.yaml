@@ -60,6 +60,8 @@ services:
       context: .
       dockerfile: tunnel/Dockerfile
     image: avs/tunnel:${AVS_TUNNEL_TAG:?}
+    # A name of its own: the launcher finds the tunnel by it.
+    container_name: avs-tunnel
     # What the running tunnel was built from, and whether it is a sign-in one.
     labels:
       avs.profile-sha: ${AVS_PROFILE_SHA:?}
@@ -86,6 +88,13 @@ services:
       - seccomp=${AVS_ROOT:?}/vendor/seccomp/moby-v27.5.1-default.json
     environment:
       <<: *exit
+      # The sign-in proxy of `avs login`: nothing listens on the port unless
+      # AVS_SOCKS is 1 for this tunnel.
+      AVS_SOCKS: ${AVS_SOCKS:-0}
+      AVS_SOCKS_PEER: ${AVS_SOCKS_PEER:-}
+      AVS_LOG_LEVEL: ${AVS_LOG_LEVEL:-warn}
+    ports:
+      - 127.0.0.1:${AVS_SOCKS_PORT:-17895}:1080
     secrets:
       - tunnel_profile
     healthcheck:
