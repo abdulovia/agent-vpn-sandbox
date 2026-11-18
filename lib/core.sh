@@ -59,7 +59,17 @@ export AVS_UID="$(id -u)"
 export AVS_GID="$(id -g)"
 export AVS_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
 
-compose() { docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" "$@"; }
+# The tools a user added (tools.d/) come from a compose file the launcher
+# generated for them; it extends the shape every tool service has.
+AVS_USER_TOOLS=""
+[ -f "$ROOT/tools.d/compose.yaml" ] && AVS_USER_TOOLS=1
+compose() {
+  if [ -n "$AVS_USER_TOOLS" ]; then
+    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" -f "$ROOT/tools.d/compose.yaml" "$@"
+  else
+    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" "$@"
+  fi
+}
 
 # What the launcher itself needs on the host.
 host_tools_ok() {

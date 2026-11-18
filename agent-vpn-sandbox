@@ -14,6 +14,8 @@
 #   agent-vpn-sandbox exec TOOL "prompt"   one prompt in, the answer out
 #   agent-vpn-sandbox shell [-c CMD]       an ordinary shell inside the sandbox, in this directory
 #   agent-vpn-sandbox tools [info TOOL]    the tools this checkout knows, and how each signs in
+#   agent-vpn-sandbox tools add FILE        any other CLI: a definition file (examples/tools/)
+#   agent-vpn-sandbox tools remove TOOL
 #   agent-vpn-sandbox status [TOOL]        Docker, images, profile, tunnel, sessions, account
 #   agent-vpn-sandbox verify [TOOL]        the firewall, the tool's own sandbox, attempts to leave
 #   agent-vpn-sandbox doctor [TOOL]        what is missing, in order

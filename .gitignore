@@ -1,5 +1,7 @@
 # Local configuration and everything a run leaves behind.
 avs.env
+# The tools a user adds on this computer.
+tools.d/
 *.local
 test/scratch/
 *.pcap

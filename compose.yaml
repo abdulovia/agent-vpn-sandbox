@@ -48,6 +48,13 @@ x-tool: &tool            # what every tool container is given
   init: true
 
 services:
+  # The shape of every tool service. The built-ins merge it (above); a tool
+  # the user adds (`avs tools add`) extends it from tools.d/compose.yaml.
+  # Never started or built on its own.
+  tool:
+    <<: *tool
+    image: avs/base:${AVS_BASE_TAG:?}
+
   tunnel:
     build:
       context: .
