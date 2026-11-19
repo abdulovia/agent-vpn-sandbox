@@ -1,18 +1,22 @@
 # syntax=docker/dockerfile:1
-# Gemini CLI on the base image, pinned by the lockfile. The build context is the
-# root of the repository (see .dockerignore).
+# Gemini CLI on the base image, pinned by the lockfile. The build context is
+# the root of the repository (see .dockerignore).
 ARG BASE_TAG
 FROM avs/base:${BASE_TAG}
 
 USER root
 
 # Every package with the integrity that npm recorded for it, so the registry
-# cannot substitute a different tarball; no install scripts run.
+# cannot substitute a different tarball; no install scripts run. npm's cache
+# goes to /tmp: nothing may be left under HOME that belongs to root.
 COPY tools/gemini/package.json tools/gemini/package-lock.json /opt/tool/
-RUN cd /opt/tool && npm ci --omit=dev --no-audit --no-fund --ignore-scripts \
+RUN cd /opt/tool && npm_config_cache=/tmp/npm-cache npm ci --omit=dev --no-audit --no-fund --ignore-scripts \
  && ln -s /opt/tool/node_modules/.bin/gemini /usr/local/bin/gemini \
- && npm cache clean --force \
- && gemini --version
+ && rm -rf /tmp/npm-cache
 
+# Started once as the user the container runs as: what it writes under HOME
+# belongs to that user, and a fresh home volume inherits it.
 USER 501:20
+RUN gemini --version
+
 CMD ["gemini"]
