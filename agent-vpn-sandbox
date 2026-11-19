@@ -30,6 +30,9 @@
 #   agent-vpn-sandbox config TOOL show | edit | path
 #                                          the tool's configuration file, in the home volume
 #
+#   agent-vpn-sandbox volume add DIR | list | remove DIR
+#                                          a heavy directory of the project, kept on a volume
+#
 # Installed as `avs` as well. Settings: avs.env next to this file (see
 # avs.env.example); every AVS_* variable can also come from the environment.
 set -euo pipefail
@@ -60,7 +63,7 @@ SOCKS_PORT="${AVS_SOCKS_PORT:-17895}"
 
 usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-for lib in core tunnel tools session login verify manage secrets; do . "$ROOT/lib/$lib.sh"; done
+for lib in core tunnel tools session login verify manage secrets volumes; do . "$ROOT/lib/$lib.sh"; done
 host_tools_ok
 # compose.yaml names the image of every tool: all of them must resolve.
 for t in $(tool_ids); do export_tags "$t"; done
@@ -75,6 +78,7 @@ case "${1:-}" in
     "cmd_$cmd" "$tool" "$@" ;;
   tools)     shift; cmd_tools "$@" ;;
   profile)   shift; cmd_profile "$@" ;;
+  volume)    shift; cmd_volume "$@" ;;
   logs)      shift; cmd_logs "$@" ;;
   upgrade)   cmd_upgrade ;;
   down)      cmd_down ;;

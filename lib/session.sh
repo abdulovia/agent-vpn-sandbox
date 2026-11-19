@@ -19,7 +19,11 @@ start_environment() { # TOOL
 
 session() { # TOOL COMPOSE-RUN ARGUMENTS... — a one-off container in the project directory
   local tool="$1"; shift
-  AVS_PROJECT="$PWD" compose run --rm --no-deps "${tty[@]}" ${git_env[@]+"${git_env[@]}"} \
+  local -a vols
+  local name target
+  vols=()
+  while read -r name target; do vols+=(-v "$name:$target"); done < <(project_volumes)
+  AVS_PROJECT="$PWD" compose run --rm --no-deps "${tty[@]}" ${git_env[@]+"${git_env[@]}"} ${vols[@]+"${vols[@]}"} \
     -w "/host$PWD" "$tool" "$@"
 }
 
