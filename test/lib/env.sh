@@ -64,7 +64,7 @@ fi
 
 export AVS_PROFILE_FILE="$dir/tunnel_profile"
 export AVS_PROFILE_SHA="$(sha256 "$AVS_PROFILE_FILE")"
-export AVS_EXPECT_V4="$(jq -r .server "$AVS_PROFILE_FILE")"
+export AVS_EXPECT_V4="$(jq -r .exit.ipv4 "$AVS_PROFILE_FILE")"
 export AVS_EXPECT_V6="$(jq -r '.exit.ipv6 // ""' "$AVS_PROFILE_FILE")"
 if [ "$(jq -r 'if has("endpoint") then "endpoint" else "outbound" end' "$AVS_PROFILE_FILE")" = endpoint ]; then
   _a="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")"; export AVS_EXIT_HOST="${_a%:*}"
