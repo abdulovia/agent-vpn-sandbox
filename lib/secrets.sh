@@ -3,6 +3,13 @@
 # pbcopy/pbpaste); the passphrase always comes from the terminal; files that
 # hold a secret live only in the private temporary directory.
 
+# Where the exit profile is kept: a generic password in the login Keychain on
+# a Mac, a file of mode 600 anywhere else (Linux, WSL).
+PROFILE_STORE=keychain
+PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/avs/profile"
+if ! [ -x /usr/bin/security ] || [ "$(uname -s)" != Darwin ]; then PROFILE_STORE=file; fi
+if [ -n "$PROFILE_JSON" ]; then PROFILE_STORE=env; fi
+
 CIPHER_ARGS=(-aes-256-cbc -pbkdf2 -salt -a)
 OPENSSL="$(command -v openssl 2>/dev/null || echo /usr/bin/openssl)"
 
@@ -16,7 +23,12 @@ passphrase() { # VARNAME PROMPT
   echo > "$tty_"
 }
 
-clipboard_clear() { command -v pbcopy >/dev/null 2>&1 && pbcopy < /dev/null 2>/dev/null || true; }
+clipboard_clear() {
+  if command -v pbcopy >/dev/null 2>&1; then pbcopy < /dev/null 2>/dev/null || true
+  elif command -v xclip >/dev/null 2>&1; then xclip -selection clipboard -i < /dev/null 2>/dev/null || true
+  fi
+  return 0
+}
 
 secret_export() { # stdin: the secret; stdout: the encrypted blob
   local p1 p2
@@ -43,10 +55,21 @@ secret_import() { # stdin: the encrypted blob; stdout: the secret
 
 # ---- the exit profile -------------------------------------------------------
 
-profile_read() { # prints the profile: the JSON file, or the Keychain item
-  if [ -n "$PROFILE_JSON" ]; then cat "$PROFILE_JSON"; else
-    /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w 2>/dev/null
-  fi
+profile_read() { # prints the profile: the JSON file, the Keychain item, or the profile file
+  case "$PROFILE_STORE" in
+    env)      cat "$PROFILE_JSON" ;;
+    keychain) /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w 2>/dev/null ;;
+    file)     cat "$PROFILE_FILE" ;;
+  esac
+}
+
+# Prints where the profile is kept, for messages.
+profile_where() {
+  case "$PROFILE_STORE" in
+    env)      "$PROFILE_JSON" ;;
+    keychain) "the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT)" ;;
+    file)     "$PROFILE_FILE" ;;
+  esac
 }
 
 # A profile is {"exit": {"ipv4": …, "ipv6": …}} plus one of two things:
@@ -107,8 +130,9 @@ profile_pin() { # FILE — the pinned profile on stdout
   fi
 }
 
-# Validates a profile and stores it in the Keychain. The secret reaches
-# `security` through its standard input, never through argv or a file of its own.
+# Validates a profile and stores it where profiles are kept. On a Mac the
+# secret reaches `security` through its standard input, never through argv or
+# a file of its own.
 profile_store() { # FILE
   local f="$1" why
   if ! why="$(profile_validate "$f")" || [ -n "$why" ]; then
@@ -117,9 +141,18 @@ profile_store() { # FILE
   if ! profile_pin "$f" > "$f.pinned"; then rm -f "$f" "$f.pinned"; exit 1; fi
   mv "$f.pinned" "$f"
   chmod 600 "$f"
-  /usr/bin/security -i > /dev/null 2>&1 <<EOF || { rm -f "$f"; die "cannot write to the Keychain."; }
+  case "$PROFILE_STORE" in
+    keychain)
+      /usr/bin/security -i > /dev/null 2>&1 <<EOF || { rm -f "$f"; die "cannot write to the Keychain."; }
 add-generic-password -U -s $PROFILE_SERVICE -a $PROFILE_ACCOUNT -w '$(tr -d '\n' < "$f")'
 EOF
+      ;;
+    file)
+      if [ "$PROFILE_STORE" = env ]; then die "AVS_PROFILE_JSON is set: the profile is that file, there is nothing to store."; fi
+      (umask 077 && mkdir -p "$(dirname "$PROFILE_FILE")" && cp "$f" "$PROFILE_FILE") || { rm -f "$f"; die "cannot write $PROFILE_FILE."; }
+      ;;
+    env) ;;
+  esac
   rm -f "$f"
 }
 
@@ -129,8 +162,9 @@ cmd_profile() {
       umask 077
       local f; f="$(mktemp "${TMPDIR%/}/avs-profile.XXXXXX")"
       cat > "$f"
+      [ "$PROFILE_STORE" = env ] && die "AVS_PROFILE_JSON is set: the profile is that file; put the JSON there instead."
       profile_store "$f"
-      echo "The exit profile is in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT); its server is pinned to an address." ;;
+      echo "The exit profile is in $(profile_where); its server is pinned to an address." ;;
     export)
       say "the profile leaves on stdout, encrypted (for example into the clipboard through pbcopy)."
       profile_read | secret_export
@@ -141,7 +175,7 @@ cmd_profile() {
       secret_import > "$f"
       profile_store "$f"
       clipboard_clear
-      echo "The exit profile is in the Keychain; the clipboard is cleared." ;;
+      echo "The exit profile is in $(profile_where); the clipboard is cleared." ;;
     *) usage 1 ;;
   esac
 }

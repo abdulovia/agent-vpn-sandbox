@@ -1,9 +1,14 @@
 # tunnel.sh — the profile and the life of the tunnel.
 
-# True when the exit profile can be read: the file, or the Keychain item.
+# True when the exit profile can be read: the file in AVS_PROFILE_JSON, the
+# Keychain item (a Mac), or the profile file (anywhere else).
 profile_available() {
   if [ -n "$PROFILE_JSON" ]; then [ -r "$PROFILE_JSON" ]
-  else /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w >/dev/null 2>&1; fi
+  elif [ "$PROFILE_STORE" = keychain ]; then
+    /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w >/dev/null 2>&1
+  else
+    [ -r "$PROFILE_FILE" ]
+  fi
 }
 
 profile_field() { # JQ-EXPRESSION FILE — the value, or nothing
@@ -17,13 +22,9 @@ load_profile() {
   [ -n "$PROFILE_SHA" ] && return 0
   umask 077
   mkdir -p "$RUNDIR" && chmod 700 "$RUNDIR"
-  if [ -n "$PROFILE_JSON" ]; then
-    [ -r "$PROFILE_JSON" ] || die "cannot read the profile file: check AVS_PROFILE_JSON."
-    cat "$PROFILE_JSON" > "$RUNDIR/tunnel_profile.new"
-  else
-    /usr/bin/security find-generic-password -s "$PROFILE_SERVICE" -a "$PROFILE_ACCOUNT" -w \
-      > "$RUNDIR/tunnel_profile.new" 2>/dev/null \
-      || die "no exit profile in the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT). Set it with 'avs profile set' (the profile as JSON on stdin), 'pbpaste | avs profile import' from another computer, or AVS_PROFILE_JSON."
+  if ! profile_read > "$RUNDIR/tunnel_profile.new" 2>/dev/null || [ ! -s "$RUNDIR/tunnel_profile.new" ]; then
+    rm -f "$RUNDIR/tunnel_profile.new"
+    die "no exit profile. Set it with 'avs profile set' (the profile as JSON on stdin), 'avs profile import' from another computer (the encrypted blob on stdin), or AVS_PROFILE_JSON."
   fi
   if ! jq -e . "$RUNDIR/tunnel_profile.new" >/dev/null 2>&1; then
     rm -f "$RUNDIR/tunnel_profile.new"; die "the exit profile is damaged: not JSON."
@@ -74,7 +75,8 @@ tunnel_age() { # seconds since the tunnel container started
   started="$(docker inspect -f '{{.State.StartedAt}}' "$TUNNEL" 2>/dev/null)"
   started="${started%%.*}"
   [ -n "$started" ] || { echo 999999; return 0; }
-  echo $(( $(date -u +%s) - $(date -ju -f '%Y-%m-%dT%H:%M:%S' "$started" +%s 2>/dev/null || echo 0) ))
+  # BSD date on a Mac, GNU date elsewhere.
+  echo $(( $(date -u +%s) - $(date -u -j -f '%Y-%m-%dT%H:%M:%S' "$started" +%s 2>/dev/null || date -u -d "$started" +%s 2>/dev/null || echo 0) ))
 }
 
 live_sessions() { # one-off tool containers started by `compose run`
@@ -90,7 +92,8 @@ fw_rule_ok() { # the firewall of the tunnel namespace, as the entrypoint install
 # TCP to the outbound server's port from the host's own network, the path Docker uses.
 exit_port_state() { # open | closed
   local rc=0
-  nc -z -G 6 "$EXIT_HOST" "$EXIT_PORT" >/dev/null 2>&1 || rc=$?
+  # BSD nc on a Mac (the limit is -G), any other nc (-w).
+  nc -z -G 6 "$EXIT_HOST" "$EXIT_PORT" >/dev/null 2>&1 || nc -z -w 6 "$EXIT_HOST" "$EXIT_PORT" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then echo open; else echo closed; fi
 }
 

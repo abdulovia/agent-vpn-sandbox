@@ -32,7 +32,7 @@ cmd_status() { # [TOOL]
   if [ -n "$PROFILE_SHA" ]; then
     echo "Profile:      present; expected exit: $EXPECT_V4${EXPECT_V6:+, $EXPECT_V6}"
   else
-    echo "Profile:      MISSING — 'avs profile set' (the profile as JSON on stdin) or 'pbpaste | avs profile import'"
+    echo "Profile:      MISSING — 'avs profile set' (the profile as JSON on stdin) or 'avs profile import'"
   fi
   echo "Tool:         $tool ($TOOL_NAME)"
   state="$(tunnel_state)"
@@ -172,7 +172,7 @@ cmd_uninstall() {
   for t in $(tool_ids); do docker rmi "$(tool_image "$t")" >/dev/null 2>&1 || true; done
   for v in $(docker volume ls -q | grep "^$PROJECT-"); do docker volume rm "$v" >/dev/null 2>&1 || true; done
   rm -rf "$RUNDIR"
-  echo "Removed: containers, volumes (the home volume with the accounts included) and images. The exit profile in the Keychain and the directory $ROOT are not touched."
+  echo "Removed: containers, volumes (the home volume with the accounts included) and images. The exit profile in $(profile_where) and the directory $ROOT are not touched."
 }
 
 # ---- a tool's configuration -------------------------------------------------

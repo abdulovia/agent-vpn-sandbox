@@ -8,7 +8,12 @@
 LEAK_TEST_URL="https://browserleaks.com/ip"
 
 browser_binary() { # prints the executable of a browser that can be pinned to a proxy
-  local app
+  local app b
+  # Linux and WSL: the browsers that publish a command.
+  for b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge brave-browser firefox; do
+    if command -v "$b" >/dev/null 2>&1; then command -v "$b"; return 0; fi
+  done
+  # A Mac: the applications.
   for app in "Google Chrome" Chromium "Microsoft Edge" "Brave Browser" "Arc" "Vivaldi" Firefox; do
     for f in "/Applications/$app.app/Contents/MacOS/"* "$HOME/Applications/$app.app/Contents/MacOS/"*; do
       if [ -x "$f" ] && [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi

@@ -46,7 +46,8 @@ _avs_profile() { # prints the exit profile
   if [ -n "${AVS_PROFILE_JSON:-}" ]; then
     cat "$AVS_PROFILE_JSON"
   else
-    /usr/bin/security find-generic-password -s "${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}" -a "${AVS_PROFILE_ACCOUNT:-exit-profile}" -w
+    . "$ROOT/lib/secrets.sh"
+    profile_read
   fi
 }
 

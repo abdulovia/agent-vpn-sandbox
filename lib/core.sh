@@ -29,8 +29,9 @@ die()  { say "$*"; exit 1; }
 
 # Images are named by a fingerprint of everything that goes into them, so a
 # changed pin, lockfile or script means a new image and an old one is never
-# reused by mistake.
-tag_of() { cat "$@" 2>/dev/null | shasum -a 256 | cut -c1-12; }
+# reused by mistake. sha256sum where there is one (Linux), shasum elsewhere (a Mac).
+if command -v sha256sum >/dev/null 2>&1; then SHA256="sha256sum"; else SHA256="shasum -a 256"; fi
+tag_of() { cat "$@" 2>/dev/null | $SHA256 | cut -c1-12; }
 TUNNEL_TAG="v$(tag_of "$ROOT/tunnel/Dockerfile" "$ROOT/tunnel/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
 BASE_TAG="v$(tag_of "$ROOT/base/Dockerfile" "$ROOT/base/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
 
@@ -57,7 +58,15 @@ export AVS_PROJECT="${AVS_PROJECT:-$ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT" 2>/dev/null || true
 export AVS_UID="$(id -u)"
 export AVS_GID="$(id -g)"
-export AVS_TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+# The computer's time zone, for the sessions: from /etc/localtime, or from
+# /etc/timezone where the link is not one.
+host_tz() {
+  local tz
+  tz="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+  [ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
+  printf '%s' "${tz:-UTC}"
+}
+export AVS_TZ="$(host_tz)"
 
 # Two compose files may be added to the launcher's own: one for the tools a
 # user added (tools.d/, which extends the shape every tool service has), and
@@ -84,7 +93,8 @@ docker_ok() {
   docker info >/dev/null 2>&1 || die "Docker is not running, or this user cannot reach its socket. Start Docker and try again."
 }
 
-sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
+sha256() { $SHA256 "$1" | awk '{print $1}'; }
+
 
 # Runs a command holding the launcher's lock, so that two launches do not
 # build the tunnel at the same time. The lock holds the PID of its owner and
@@ -116,9 +126,13 @@ git_identity() {
   git_env=(-e "GIT_AUTHOR_NAME=$name" -e "GIT_AUTHOR_EMAIL=$email" -e "GIT_COMMITTER_NAME=$name" -e "GIT_COMMITTER_EMAIL=$email")
 }
 
-notify() { # TITLE TEXT
-  command -v osascript >/dev/null 2>&1 || return 0
-  osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true
+notify() { # TITLE TEXT — a desktop notification where there is a desktop
+  if command -v osascript >/dev/null 2>&1; then
+    osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send -a agent-vpn-sandbox "$1" "$2" >/dev/null 2>&1 || true
+  fi
+  return 0
 }
 
 # The address the host itself leaves from; empty when it cannot be learned.
