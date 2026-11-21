@@ -54,6 +54,8 @@ load_env_file() {
 }
 load_env_file
 
+# The settings, with their defaults. The modules below read them.
+# shellcheck disable=SC2034
 PROFILE_SERVICE="${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}"
 PROFILE_ACCOUNT="${AVS_PROFILE_ACCOUNT:-exit-profile}"
 PROFILE_JSON="${AVS_PROFILE_JSON:-}"
@@ -63,7 +65,24 @@ SOCKS_PORT="${AVS_SOCKS_PORT:-17895}"
 
 usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-for lib in core tunnel tools session login verify manage secrets volumes; do . "$ROOT/lib/$lib.sh"; done
+# shellcheck source=lib/core.sh
+. "$ROOT/lib/core.sh"
+# shellcheck source=lib/tunnel.sh
+. "$ROOT/lib/tunnel.sh"
+# shellcheck source=lib/tools.sh
+. "$ROOT/lib/tools.sh"
+# shellcheck source=lib/session.sh
+. "$ROOT/lib/session.sh"
+# shellcheck source=lib/login.sh
+. "$ROOT/lib/login.sh"
+# shellcheck source=lib/verify.sh
+. "$ROOT/lib/verify.sh"
+# shellcheck source=lib/manage.sh
+. "$ROOT/lib/manage.sh"
+# shellcheck source=lib/secrets.sh
+. "$ROOT/lib/secrets.sh"
+# shellcheck source=lib/volumes.sh
+. "$ROOT/lib/volumes.sh"
 host_tools_ok
 # compose.yaml names the image of every tool: all of them must resolve.
 for t in $(tool_ids); do export_tags "$t"; done

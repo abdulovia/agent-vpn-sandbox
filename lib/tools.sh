@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # tools.sh — what a tool is and which image runs it.
 #
 # A tool is a file that sets a few variables, a command, and where the tool
@@ -23,7 +24,10 @@ tool_load() { # ID
   elif [ -f "$ROOT/tools.d/$1.sh" ]; then f="$ROOT/tools.d/$1.sh"
   else die "unknown tool: $1 (known: $(tool_ids | tr '\n' ' '))"
   fi
+  # shellcheck disable=SC2034
   TOOL_ID="$1"
+  # A definition file sets variables; the shellcheck directive cannot follow it.
+  # shellcheck disable=SC1090
   . "$f"
 }
 
@@ -50,7 +54,7 @@ is_tool() { [ -f "$ROOT/tools/$1/tool.sh" ] || [ -f "$ROOT/tools.d/$1.sh" ]; }
 tool_tag() { # ID
   local d="$ROOT/tools/$1" f="$ROOT/tools.d/$1.sh"
   if [ -f "$d/tool.sh" ]; then
-    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r f; do printf '%s\n' "--- $f"; cat "$f"; done; } | shasum -a 256 | cut -c1-12 )"
+    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r part; do printf '%s\n' "--- $part"; cat "$part"; done; } | shasum -a 256 | cut -c1-12 )"
   else
     printf 'v%s' "$( { printf '%s\n' "$BASE_TAG" "--- $f"; cat "$f"; } | shasum -a 256 | cut -c1-12 )"
   fi
@@ -149,6 +153,8 @@ cmd_tools() { # [list | info TOOL | add FILE | remove TOOL]
       case "$id" in ''|*[!a-z0-9-]*) die "the file's name is the tool's id: lowercase letters, digits and hyphens." ;; esac
       [ -f "$ROOT/tools/$id/tool.sh" ] && die "$id is built in already."
       TOOL_NAME=""; TOOL_BIN=""; TOOL_INSTALL=""
+      # The user's own file: the shellcheck directive cannot follow it.
+      # shellcheck disable=SC1090
       . "$src"
       [ -n "$TOOL_NAME" ] && [ -n "$TOOL_BIN" ] && [ -n "$TOOL_INSTALL" ] \
         || die "the file must set TOOL_NAME, TOOL_BIN and TOOL_INSTALL."

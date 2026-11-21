@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # manage.sh — status, doctor, logs, setup, upgrade, down, uninstall.
 
 last_exit_check() {
@@ -127,6 +128,7 @@ cmd_logs() {
 
 debug_tunnel() {
   compose rm -sf tunnel >/dev/null 2>&1 || true
+  # shellcheck disable=SC2034
   TUNNEL_OURS=1
   AVS_LOG_LEVEL=debug compose up -d --wait --wait-timeout 60 tunnel >/dev/null 2>&1 || true
 }

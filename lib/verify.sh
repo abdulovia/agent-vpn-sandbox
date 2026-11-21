@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # verify.sh — what the sandbox proves about itself.
 
 cmd_verify() { # [TOOL]

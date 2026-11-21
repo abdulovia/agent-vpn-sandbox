@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # session.sh — a tool running inside the sandbox.
 
 # Common part of every command that starts something inside the sandbox: a
@@ -23,6 +24,7 @@ session() { # TOOL COMPOSE-RUN ARGUMENTS... — a one-off container in the proje
   local name target
   vols=()
   while read -r name target; do vols+=(-v "$name:$target"); done < <(project_volumes)
+  # shellcheck disable=SC2154
   AVS_PROJECT="$PWD" compose run --rm --no-deps "${tty[@]}" ${git_env[@]+"${git_env[@]}"} ${vols[@]+"${vols[@]}"} \
     -w "/host$PWD" "$tool" "$@"
 }
@@ -86,10 +88,12 @@ after_session() {
     # A detached helper stops the tunnel once the timeout has passed.
     nohup sh -c "sleep $((IDLE_STOP * 60)); [ \"\$(docker ps -q --filter \"label=com.docker.compose.project=$PROJECT\" --filter \"label=com.docker.compose.oneoff=True\" | wc -l)\" -eq 0 ] && docker rm -f $TUNNEL >/dev/null 2>&1; [ -z \"\$(docker ps -q --filter name=^/$TUNNEL\$)\" ] && rm -rf '$RUNDIR'" \
       >/dev/null 2>&1 &
+    # shellcheck disable=SC2034
     TUNNEL_OURS=0
     return 0
   fi
   compose rm -sf tunnel >/dev/null 2>&1 || true
+  # shellcheck disable=SC2034
   TUNNEL_OURS=0
   rm -rf "$RUNDIR"
   return 0

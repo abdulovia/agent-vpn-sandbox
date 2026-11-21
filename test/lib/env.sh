@@ -19,7 +19,8 @@ if [ "${1:-}" = "--clean" ]; then
 fi
 
 _self="${BASH_SOURCE[0]:-$0}"
-export AVS_ROOT="$(cd "$(dirname "$_self")/../.." && pwd)"
+_root="$(cd "$(dirname "$_self")/../.." && pwd)" || return 1 2>/dev/null || exit 1
+export AVS_ROOT="$_root"
 
 # The same settings the launcher reads: avs.env next to the launcher, with
 # AVS_* keys only; the environment wins over the file.
@@ -64,13 +65,16 @@ if [ ! -r "$dir/tunnel_profile" ]; then
 fi
 
 export AVS_PROFILE_FILE="$dir/tunnel_profile"
-export AVS_PROFILE_SHA="$(sha256 "$AVS_PROFILE_FILE")"
-export AVS_EXPECT_V4="$(jq -r .exit.ipv4 "$AVS_PROFILE_FILE")"
-export AVS_EXPECT_V6="$(jq -r '.exit.ipv6 // ""' "$AVS_PROFILE_FILE")"
+_sha="$(sha256 "$AVS_PROFILE_FILE")" || _sha=""
+_v4="$(jq -r .exit.ipv4 "$AVS_PROFILE_FILE")" || _v4=""
+_v6="$(jq -r '.exit.ipv6 // ""' "$AVS_PROFILE_FILE")" || _v6=""
+export AVS_PROFILE_SHA="$_sha" AVS_EXPECT_V4="$_v4" AVS_EXPECT_V6="$_v6"
 if [ "$(jq -r 'if has("endpoint") then "endpoint" else "outbound" end' "$AVS_PROFILE_FILE")" = endpoint ]; then
-  _a="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")"; export AVS_EXIT_HOST="${_a%:*}"
+  _a="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")" || _a=":"
+  export AVS_EXIT_HOST="${_a%:*}"
 else
-  export AVS_EXIT_HOST="$(jq -r .outbound.server "$AVS_PROFILE_FILE")"
+  _h="$(jq -r .outbound.server "$AVS_PROFILE_FILE")" || _h=""
+  export AVS_EXIT_HOST="$_h"
 fi
 export AVS_PROJECT="${AVS_PROJECT:-$AVS_ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT"

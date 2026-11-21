@@ -1,0 +1,26 @@
+# What runs on every push and pull request. The actions are pinned by commit;
+# Dependabot keeps them current (.github/dependabot.yml).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: shellcheck, the public audit, compose
+        run: test/lint.sh
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" rhysd/actionlint:latest@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color /repo/.github/workflows/ci.yml

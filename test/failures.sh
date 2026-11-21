@@ -27,9 +27,9 @@ direct() { # the same request bound to eth0, the only possible way around
 }
 
 wait_ok() { # container, seconds
-  local t0 i
+  local t0
   t0=$(date +%s)
-  for i in $(seq 1 "$2"); do
+  for _ in $(seq 1 "$2"); do
     if [ "$(docker exec "$1" curl -4 -s --max-time 3 https://api.ipify.org 2>/dev/null || true)" = "$EXIT_ADDR" ]; then
       echo "recovered after $(( $(date +%s) - t0 ))s"; return 0
     fi
@@ -61,14 +61,14 @@ log "  direct: $(direct f-env)"
 
 log "--- the exit server unreachable (everything to it is dropped inside the namespace)"
 docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$HOST_IP" -j DROP
-for i in 1 2 3; do log "  probe:  $(probe f-env)"; done
+for _ in 1 2 3; do log "  probe:  $(probe f-env)"; done
 log "  direct: $(direct f-env)"
 docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
 log "  after the exit server is back: $(wait_ok f-env 60)"
 
 log "--- sing-box paused"
 docker pause "$TUNNEL" >/dev/null
-for i in 1 2; do log "  probe:  $(probe f-env)"; done
+for _ in 1 2; do log "  probe:  $(probe f-env)"; done
 log "  direct: $(direct f-env)"
 docker unpause "$TUNNEL" >/dev/null
 log "  after unpause: $(wait_ok f-env 60)"

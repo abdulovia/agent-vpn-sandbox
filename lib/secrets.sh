@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # secrets.sh — carrying secrets to another computer, and the exit profile.
 # stdin and stdout carry the data (so the commands can sit in a pipeline with
 # pbcopy/pbpaste); the passphrase always comes from the terminal; files that
@@ -7,8 +8,8 @@
 # a Mac, a file of mode 600 anywhere else (Linux, WSL).
 PROFILE_STORE=keychain
 PROFILE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/avs/profile"
-if ! [ -x /usr/bin/security ] || [ "$(uname -s)" != Darwin ]; then PROFILE_STORE=file; fi
-if [ -n "$PROFILE_JSON" ]; then PROFILE_STORE=env; fi
+if ! [ -x /usr/bin/security ] || [ "$(uname -s)" != Darwin ]; then PROFILE_STORE="file"; fi
+if [ -n "$PROFILE_JSON" ]; then PROFILE_STORE="env"; fi
 
 CIPHER_ARGS=(-aes-256-cbc -pbkdf2 -salt -a)
 OPENSSL="$(command -v openssl 2>/dev/null || echo /usr/bin/openssl)"
@@ -66,9 +67,9 @@ profile_read() { # prints the profile: the JSON file, the Keychain item, or the 
 # Prints where the profile is kept, for messages.
 profile_where() {
   case "$PROFILE_STORE" in
-    env)      "$PROFILE_JSON" ;;
-    keychain) "the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT)" ;;
-    file)     "$PROFILE_FILE" ;;
+    env)      echo "$PROFILE_JSON" ;;
+    keychain) echo "the Keychain ($PROFILE_SERVICE / $PROFILE_ACCOUNT)" ;;
+    file)     echo "$PROFILE_FILE" ;;
   esac
 }
 
@@ -134,7 +135,7 @@ profile_pin() { # FILE — the pinned profile on stdout
 # secret reaches `security` through its standard input, never through argv or
 # a file of its own.
 profile_store() { # FILE
-  local f="$1" why
+  local f="$1" why keychain_add
   if ! why="$(profile_validate "$f")" || [ -n "$why" ]; then
     rm -f "$f"; die "this is not an exit profile: $why (the format is in the README)."
   fi
@@ -143,9 +144,11 @@ profile_store() { # FILE
   chmod 600 "$f"
   case "$PROFILE_STORE" in
     keychain)
-      /usr/bin/security -i > /dev/null 2>&1 <<EOF || { rm -f "$f"; die "cannot write to the Keychain."; }
-add-generic-password -U -s $PROFILE_SERVICE -a $PROFILE_ACCOUNT -w '$(tr -d '\n' < "$f")'
-EOF
+      # The command for `security` is built on its standard input, with the
+      # profile in single quotes; the profile never reaches argv.
+      keychain_add="$(printf 'add-generic-password -U -s %s -a %s -w ' "$PROFILE_SERVICE" "$PROFILE_ACCOUNT")"
+      { printf '%s' "$keychain_add"; printf "'"; tr -d '\n' < "$f" | sed "s/'/'\\\\''/g"; printf "'\n"; } \
+        | /usr/bin/security -i >/dev/null 2>&1 || { rm -f "$f"; die "cannot write to the Keychain."; }
       ;;
     file)
       if [ "$PROFILE_STORE" = env ]; then die "AVS_PROFILE_JSON is set: the profile is that file, there is nothing to store."; fi
@@ -185,6 +188,8 @@ cmd_profile() {
 auth_blob() { # TOOL — the tool's state from the home volume, as a gzipped tar on stdout
   tool_load "$1"
   [ -n "${TOOL_STATE:-}" ] || die "$TOOL_NAME does not say where it keeps its account."
+  # TOOL_STATE is a list of paths: meant to be split.
+  # shellcheck disable=SC2046
   docker run --rm --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint tar \
     "$(tool_image "$1")" -C /home/dev -czf - $(printf '%s' "$TOOL_STATE" | sed 's|/home/dev/||g')
 }

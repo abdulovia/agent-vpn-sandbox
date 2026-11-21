@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.sh text eol=lf
+agent-vpn-sandbox text eol=lf
+install.sh text eol=lf
+shared/* text eol=lf

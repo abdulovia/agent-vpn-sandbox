@@ -1,5 +1,7 @@
+# shellcheck shell=bash
 # core.sh — state and helpers every command relies on. Sourced by the launcher.
 
+# shellcheck disable=SC2034
 PROJECT=avs
 TUNNEL=$PROJECT-tunnel
 SINGBOX_UID=590
@@ -56,7 +58,9 @@ export AVS_TUNNEL_TAG="$TUNNEL_TAG" AVS_BASE_TAG="$BASE_TAG"
 # /host/<the same path>. A session overrides this with its working directory.
 export AVS_PROJECT="${AVS_PROJECT:-$ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT" 2>/dev/null || true
+# shellcheck disable=SC2155
 export AVS_UID="$(id -u)"
+# shellcheck disable=SC2155
 export AVS_GID="$(id -g)"
 # The computer's time zone, for the sessions: from /etc/localtime, or from
 # /etc/timezone where the link is not one.
@@ -66,6 +70,7 @@ host_tz() {
   [ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
   printf '%s' "${tz:-UTC}"
 }
+# shellcheck disable=SC2155
 export AVS_TZ="$(host_tz)"
 
 # Two compose files may be added to the launcher's own: one for the tools a
@@ -101,7 +106,7 @@ sha256() { $SHA256 "$1" | awk '{print $1}'; }
 # is treated as stale once that process is gone.
 with_lock() { # COMMAND...
   local lock="$RUNDIR/starting.lock" i owner rc
-  for i in $(seq 1 60); do
+  for _ in $(seq 1 60); do
     if ( set -o noclobber; echo "$$" > "$lock" ) 2>/dev/null; then break; fi
     owner="$(cat "$lock" 2>/dev/null || true)"
     if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then rm -f "$lock"; continue; fi

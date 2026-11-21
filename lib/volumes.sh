@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # volumes.sh — heavy directories of a project on volumes.
 # Files mounted from the host are 10–20 times slower than a volume for work
 # with many small files. `avs volume add node_modules` moves such a directory

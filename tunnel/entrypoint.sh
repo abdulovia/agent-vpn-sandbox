@@ -36,6 +36,8 @@
 #   entrypoint.sh            start the tunnel (the container's entry point)
 #   entrypoint.sh --check    validate the profile from stdin (or AVS_PROFILE)
 #                            and the config it renders to; no root, no network
+# `local` is not POSIX, but ash and dash, the shells of the images, have it.
+# shellcheck disable=SC3043
 set -eu
 umask 077
 

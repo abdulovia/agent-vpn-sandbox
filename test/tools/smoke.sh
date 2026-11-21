@@ -30,12 +30,14 @@ echo "[tools] git $(git --version | cut -d' ' -f3), node $(node --version), npm 
 try "git clone (GitHub through the tunnel)" git clone --depth 1 -q https://github.com/octocat/Hello-World.git
 [ -f Hello-World/README ] && ok "the clone is a real checkout" || bad "the clone has no files"
 
-mkdir npm && cd npm && npm init -y >/dev/null 2>&1
+mkdir npm && cd npm || exit 2
+npm init -y >/dev/null 2>&1
 try "npm install (registry through the tunnel, on the bind mount)" npm install --no-audit --no-fund left-pad@1.3.0
 node -e "require('left-pad')" && ok "node loads the installed package" || bad "node cannot load the installed package"
-cd "$ws"
+cd "$ws" || exit 2
 
-mkdir go && cd go && go mod init tools >/dev/null 2>&1
+mkdir go && cd go || exit 2
+go mod init tools >/dev/null 2>&1
 try "go get (module proxy through the tunnel)" go get github.com/pkg/errors@v0.9.1
 cat > main.go <<'EOG'
 package main
@@ -45,7 +47,7 @@ import "github.com/pkg/errors"
 func main() { _ = errors.New("x") }
 EOG
 try "go build" go build -o /dev/null .
-cd "$ws"
+cd "$ws" || exit 2
 
 rm -rf /tmp/v
 python3 -m venv /tmp/v

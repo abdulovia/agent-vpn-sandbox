@@ -1,0 +1,7 @@
+# What is left out on purpose:
+#   SC1091  the tests source lib/env.sh by a path computed at run time;
+#   SC2015  `A && B || C` where C is meant as the fallback of both;
+#   SC2016  single quotes in messages and generated files that must stay;
+#   SC2086  a few variables are command words, meant to be split;
+#   SC2317  `return` at the top level of a file that is sourced.
+disable=SC1091,SC2015,SC2016,SC2086,SC2317

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # tunnel.sh — the profile and the life of the tunnel.
 
 # True when the exit profile can be read: the file in AVS_PROFILE_JSON, the
@@ -137,7 +138,7 @@ ensure_images() { # TOOL
 }
 
 tunnel_up() {
-  local state i
+  local state
   load_profile
   state="$(tunnel_state)"
   if [ "$state" = healthy ]; then
@@ -147,7 +148,7 @@ tunnel_up() {
     if [ "$(tunnel_label avs.profile-sha)" = "$PROFILE_SHA" ] && [ "$(tunnel_label avs.socks)" != 1 ]; then return 0; fi
   elif [ "$(live_sessions)" -gt 0 ]; then
     say "the tunnel has not confirmed its exit yet, and sessions are running: waiting, recreating nothing."
-    for i in $(seq 1 45); do
+    for _ in $(seq 1 45); do
       sleep 2
       [ "$(tunnel_state)" = healthy ] && return 0
     done
@@ -161,6 +162,7 @@ tunnel_create() { # [with-socks]
   # and its configuration may be older than compose.yaml.
   local state
   compose rm -sf tunnel >/dev/null 2>&1 || true
+  # shellcheck disable=SC2034
   TUNNEL_OURS=1
   AVS_SOCKS="${1:-0}" compose up -d --wait --wait-timeout 150 tunnel >/dev/null 2>&1 || {
     state="$(tunnel_state)"

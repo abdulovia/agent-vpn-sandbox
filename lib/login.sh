@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # login.sh — the browser step of a sign-in goes through the tunnel's own proxy.
 #
 # A VPN of the whole computer is not to be relied upon. Instead the tunnel is
@@ -27,7 +28,7 @@ is_firefox() { case "$1" in *Firefox|*firefox) return 0 ;; *) return 1 ;; esac; 
 # Starts the temporary browser on a URL; further calls open the URL in the
 # running browser when it is Chromium-based (Firefox is left on its first page).
 open_login_browser() { # URL
-  local bin kind url="$1" profile="$TMPDIR_KIT/browser-profile"
+  local bin url="$1" profile="$TMPDIR_KIT/browser-profile"
   bin="$(browser_binary)" || return 1
   mkdir -p "$profile"
   if is_firefox "$bin"; then
@@ -82,6 +83,7 @@ write_login_ports() { # PORTS...
     echo "    ports:"
     for p in "$@"; do echo "      - \"127.0.0.1:$p:$p\""; done
   } > "$RUNDIR/compose.login.yaml"
+  # shellcheck disable=SC2034
   AVS_LOGIN=1
 }
 

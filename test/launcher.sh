@@ -13,6 +13,7 @@ HOST_IP="$AVS_EXIT_HOST"   # the server the tunnel connects to
 RUNDIR="${TMPDIR%/}/avs-run"
 WS="$AVS_ROOT/test/scratch"
 TOOL="${1:-codex}"
+dir="${dir:-}"   # the test directory lib/env.sh made
 mkdir -p "$WS"
 
 pass=0; fail=0
@@ -23,8 +24,8 @@ oneoffs() { docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --
 tid()     { docker inspect -f '{{.Id}}' "$TUNNEL" 2>/dev/null; }
 health()  { docker inspect -f '{{.State.Health.Status}}' "$TUNNEL" 2>/dev/null; }
 wait_for() { # SECONDS COMMAND-STRING — true once the command succeeds
-  local n="$1" cmd="$2" i
-  for i in $(seq 1 "$n"); do
+  local n="$1" cmd="$2"
+  for _ in $(seq 1 "$n"); do
     if eval "$cmd"; then return 0; fi
     sleep 1
   done
