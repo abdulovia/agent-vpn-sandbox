@@ -24,3 +24,21 @@ jobs:
         run: test/lint.sh
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" rhysd/actionlint:latest@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color /repo/.github/workflows/ci.yml
+
+  profiles:
+    name: profiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: every example profile passes the tunnel's --check
+        run: test/profiles.sh
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: every image, from the files as they are
+        run: test/build.sh
