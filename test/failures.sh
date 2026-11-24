@@ -15,7 +15,7 @@ log() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
 probe() { # one request with a 5 s limit through the sandbox
   local t0 out dt
   t0=$(date +%s)
-  out=$(docker exec "$1" curl -4 -s --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  out=$(docker exec "$1" curl -4 -s --max-time 5 "$AVS_PROBE_URL" 2>/dev/null || true)
   dt=$(( $(date +%s) - t0 ))
   if [ "$out" = "$EXIT_ADDR" ]; then echo "network ok (${dt}s)"; else echo "NO NETWORK (${dt}s)"; fi
 }
@@ -30,7 +30,7 @@ wait_ok() { # container, seconds
   local t0
   t0=$(date +%s)
   for _ in $(seq 1 "$2"); do
-    if [ "$(docker exec "$1" curl -4 -s --max-time 3 https://api.ipify.org 2>/dev/null || true)" = "$EXIT_ADDR" ]; then
+    if [ "$(docker exec "$1" curl -4 -s --max-time 3 "$AVS_PROBE_URL" 2>/dev/null || true)" = "$EXIT_ADDR" ]; then
       echo "recovered after $(( $(date +%s) - t0 ))s"; return 0
     fi
     sleep 1

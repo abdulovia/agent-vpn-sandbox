@@ -26,7 +26,7 @@ cmd_verify() { # [TOOL]
   fi
   echo "== attempts to leave the sandbox"
   ws="$ROOT/test/scratch"; mkdir -p "$ws"
-  AVS_PROJECT="$ws" compose run --rm --no-deps -T -v "$ROOT/test:/kit-test:ro" \
+  AVS_PROJECT="$ws" compose run --rm --no-deps -T -e AVS_STORM_ECHO="${AVS_STORM_ECHO:-}" -e AVS_STORM_LEAK_PROBE="${AVS_STORM_LEAK_PROBE:-}" -v "$ROOT/test:/kit-test:ro" \
     "$tool" python3 /kit-test/storm.py || rc=1
   if [ "$rc" -eq 0 ]; then echo "VERIFY: passed"; else echo "VERIFY: failed"; fi
   after_session

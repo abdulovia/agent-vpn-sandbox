@@ -2,15 +2,16 @@
 # Environment and helpers for the test scripts. Source it:
 #   source test/lib/env.sh
 #
-# It reads the exit profile (the Keychain, or a file set by AVS_PROFILE_JSON)
-# into a private temporary directory and exports what compose.yaml expects.
-# Nothing secret is printed.
+# It copies the exit profile (the Keychain, a file set by AVS_PROFILE_JSON, or
+# the profile file) into a private temporary directory, fresh on every run,
+# and exports what compose.yaml expects. Nothing secret is printed.
 #
 #   trap sb_teardown EXIT   # nothing of the sandbox stays running, however the script ends
 #   sb_tunnel_up            # a fresh, healthy tunnel for the test
 #
-# The temporary directory is reused between script runs; `test/lib/env.sh --clean`
-# removes it.
+# The tests replace the echo services with AVS_ECHO_V4 where there is no
+# public exit (test/ci.sh); the probes then use AVS_PROBE_URL, the first of
+# them, or api.ipify.org. `test/lib/env.sh --clean` removes the directory.
 
 if [ "${1:-}" = "--clean" ]; then
   dir="${AVS_TEST_DIR:-${TMPDIR%/}/avs-test}"
@@ -33,36 +34,39 @@ _avs_load_env_file() {
     # printenv instead of ${!key}: this file may be sourced from zsh as well
     case "$key" in AVS_*) printenv "$key" >/dev/null 2>&1 || export "${key}=${value}" ;; esac
   done < "$f"
+  return 0
 }
 _avs_load_env_file
 
-# The launcher's own helpers: the image tags, compose, the tools. Its exit
-# trap is dropped: a test sets its own.
+# The launcher's own helpers: the image tags, compose, the tools, the profile
+# reader. Its exit trap is dropped: a test sets its own.
 ROOT="$AVS_ROOT"
+# shellcheck source=../../lib/core.sh
 . "$ROOT/lib/core.sh"
+# shellcheck source=../../lib/tools.sh
 . "$ROOT/lib/tools.sh"
+# Where the profile is read from, as the launcher sets it before its modules.
+# shellcheck disable=SC2034
+PROFILE_SERVICE="${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}"
+# shellcheck disable=SC2034
+PROFILE_ACCOUNT="${AVS_PROFILE_ACCOUNT:-exit-profile}"
+# shellcheck disable=SC2034
+PROFILE_JSON="${AVS_PROFILE_JSON:-}"
+# shellcheck source=../../lib/secrets.sh
+. "$ROOT/lib/secrets.sh"
 trap - EXIT
-
-_avs_profile() { # prints the exit profile
-  if [ -n "${AVS_PROFILE_JSON:-}" ]; then
-    cat "$AVS_PROFILE_JSON"
-  else
-    . "$ROOT/lib/secrets.sh"
-    profile_read
-  fi
-}
 
 dir="${AVS_TEST_DIR:-${TMPDIR%/}/avs-test}"
 
-if [ ! -r "$dir/tunnel_profile" ]; then
-  (umask 077 && mkdir -p "$dir" && _avs_profile > "$dir/tunnel_profile") \
-    || { echo "cannot read the exit profile: see 'avs profile set' and avs.env.example" >&2; return 1 2>/dev/null || exit 1; }
-  chmod 700 "$dir"
-  # The file itself may be world-readable: only the private directory
-  # protects it on the host, and inside the tunnel container sing-box runs as
-  # its own user and must be able to read it.
-  chmod 644 "$dir/tunnel_profile"
-fi
+# A private copy of the profile, fresh on every run: a copy from an earlier
+# run could be the profile of another exit.
+(umask 077 && mkdir -p "$dir" && chmod 700 "$dir" && profile_read > "$dir/tunnel_profile.new") \
+  || { rm -f "$dir/tunnel_profile.new"; echo "cannot read the exit profile: see 'avs profile set' and avs.env.example" >&2; return 1 2>/dev/null || exit 1; }
+mv -f "$dir/tunnel_profile.new" "$dir/tunnel_profile"
+# The file itself may be world-readable: only the private directory protects
+# it on the host, and inside the tunnel container sing-box runs as its own
+# user and must be able to read it.
+chmod 644 "$dir/tunnel_profile"
 
 export AVS_PROFILE_FILE="$dir/tunnel_profile"
 _sha="$(sha256 "$AVS_PROFILE_FILE")" || _sha=""
@@ -70,12 +74,17 @@ _v4="$(jq -r .exit.ipv4 "$AVS_PROFILE_FILE")" || _v4=""
 _v6="$(jq -r '.exit.ipv6 // ""' "$AVS_PROFILE_FILE")" || _v6=""
 export AVS_PROFILE_SHA="$_sha" AVS_EXPECT_V4="$_v4" AVS_EXPECT_V6="$_v6"
 if [ "$(jq -r 'if has("endpoint") then "endpoint" else "outbound" end' "$AVS_PROFILE_FILE")" = endpoint ]; then
-  _a="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")" || _a=":"
-  export AVS_EXIT_HOST="${_a%:*}"
+  _h="$(jq -r '.endpoint.peers[0].address' "$AVS_PROFILE_FILE")" || _h=""
+  _p="$(jq -r '.endpoint.peers[0].port' "$AVS_PROFILE_FILE")" || _p=""
+  export AVS_EXIT_HOST="$_h" AVS_EXIT_PORT="$_p"
 else
   _h="$(jq -r .outbound.server "$AVS_PROFILE_FILE")" || _h=""
-  export AVS_EXIT_HOST="$_h"
+  _p="$(jq -r '.outbound.server_port // 443' "$AVS_PROFILE_FILE")" || _p=443
+  export AVS_EXIT_HOST="$_h" AVS_EXIT_PORT="$_p"
 fi
+# One URL that answers the exit address, for the probes of the tests.
+export AVS_PROBE_URL="${AVS_ECHO_V4%% *}"
+[ -n "$AVS_PROBE_URL" ] || export AVS_PROBE_URL=https://api.ipify.org
 export AVS_PROJECT="${AVS_PROJECT:-$AVS_ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT"
 # compose.yaml names the image of every tool; all of them must resolve.

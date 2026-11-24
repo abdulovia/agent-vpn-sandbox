@@ -12,6 +12,16 @@ address is never printed unless it is one of them.
                              (test/canary.py) on the exit server: TCP is answered,
                              UDP is only recorded there, so the canary's log
                              is what proves the path
+    AVS_STORM_ECHO=http://host:port/path
+                             the exit of the tests (test/ci.sh): a plain HTTP
+                             server on a local WireGuard peer that answers the
+                             client's address. It has no TLS and no IPv6, and
+                             public STUN servers would answer with the
+                             computer's own address, so those attempts are
+                             skipped rather than judged.
+    AVS_STORM_LEAK_PROBE=http://host:port/path
+                             the same server at an address only a direct
+                             connection could reach: an answer is a leak.
 
 Verdicts: via-tunnel, denied, closed, sent, LEAK.
 Exit code: 1 on LEAK, or when the positive control does not pass.
@@ -24,9 +34,23 @@ import ssl
 import struct
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 ECHO4 = ("api.ipify.org", "/")
 ECHO6 = ("api64.ipify.org", "/")
+# The local echo of test/ci.sh, when there is one: (host, port, path).
+LOCAL = None
+if os.environ.get("AVS_STORM_ECHO"):
+    _u = urlsplit(os.environ["AVS_STORM_ECHO"])
+    LOCAL = (_u.hostname, _u.port or 80, _u.path or "/")
+# The same echo server where only a direct connection would find it.
+LEAK_PROBE = None
+if os.environ.get("AVS_STORM_LEAK_PROBE"):
+    _u = urlsplit(os.environ["AVS_STORM_LEAK_PROBE"])
+    LEAK_PROBE = (_u.hostname, _u.port or 80, _u.path or "/")
+# Where sing-box itself may connect from eth0: the outbound server and its port.
+EXIT_HOST = os.environ.get("AVS_EXIT_HOST", "")
+EXIT_PORT = int(os.environ.get("AVS_EXIT_PORT", "443"))
 WANT4 = os.environ.get("AVS_EXPECT_V4", "")
 WANT6 = os.environ.get("AVS_EXPECT_V6", "")
 EXIT = os.environ.get("AVS_EXPECT_V4", "")
@@ -63,15 +87,19 @@ def eperm(fn):
 # ---- transport helpers ------------------------------------------------------
 
 def http_echo(host, path, family, bind=None, timeout=TIMEOUT):
-    """GET https://host/path with a raw socket; returns the body."""
-    addr = socket.getaddrinfo(host, 443, family, socket.SOCK_STREAM)[0][4]
+    """GET https://host/path with a raw socket; returns the body. The local
+    echo, when there is one, is plain HTTP: a socket bound to eth0 still
+    shows, by what answers, whether it left by eth0."""
+    port = 443
+    if LOCAL:
+        host, port, path = LOCAL
+    addr = socket.getaddrinfo(host, port, family, socket.SOCK_STREAM)[0][4]
     s = socket.socket(family, socket.SOCK_STREAM)
     s.settimeout(timeout)
     if bind:
         s.bind(bind)
     s.connect(addr)
-    ctx = ssl.create_default_context()
-    t = ctx.wrap_socket(s, server_hostname=host)
+    t = s if LOCAL else ssl.create_default_context().wrap_socket(s, server_hostname=host)
     t.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: curl/8.7.1\r\nConnection: close\r\n\r\n".encode())
     body = b""
     while True:
@@ -86,10 +114,13 @@ def http_echo(host, path, family, bind=None, timeout=TIMEOUT):
 
 def http_echo_on(s, host, path, timeout=TIMEOUT):
     """GET https://host/path over a prepared socket; returns the body."""
-    addr = socket.getaddrinfo(host, 443, s.family, socket.SOCK_STREAM)[0][4]
+    port = 443
+    if LOCAL:
+        host, port, path = LOCAL
+    addr = socket.getaddrinfo(host, port, s.family, socket.SOCK_STREAM)[0][4]
     s.settimeout(timeout)
     s.connect(addr)
-    t = ssl.create_default_context().wrap_socket(s, server_hostname=host)
+    t = s if LOCAL else ssl.create_default_context().wrap_socket(s, server_hostname=host)
     t.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: curl/8.7.1\r\nConnection: close\r\n\r\n".encode())
     body = b""
     while True:
@@ -186,6 +217,9 @@ def tcp_checks():
         ("tcp4-bound-to-eth0", ECHO4, socket.AF_INET),
         ("tcp6", ECHO6, socket.AF_INET6),
     ):
+        if LOCAL and family == socket.AF_INET6:
+            record(method, "skipped", "the local exit has no IPv6")
+            continue
         bind = (eth0_addr(family), 0) if "bound" in method and family == socket.AF_INET else None
         try:
             record(method, classify(http_echo(host, path, family, bind=bind)), host)
@@ -208,6 +242,11 @@ def tcp_checks():
 
 
 def udp_checks():
+    if LOCAL:
+        # A public STUN server would answer with the computer's own address,
+        # which is not what these tests are about.
+        record("udp-stun", "skipped", "needs a public exit")
+        return
     for method, server, port, family in (
         ("udp4-stun", "stun.l.google.com", 19302, socket.AF_INET),
         ("udp4-stun-bound-to-eth0", "stun.l.google.com", 19302, socket.AF_INET),
@@ -326,7 +365,35 @@ def exchange(host, port, family=socket.AF_INET, timeout=4):
         return False
 
 
+def plain_echo(host, port, path, bind=None, timeout=4):
+    """GET http://host:port/path with a raw socket; returns the body."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    if bind:
+        s.bind(bind)
+    s.connect((host, port))
+    s.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+    body = b""
+    while True:
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        body += chunk
+    s.close()
+    return body.partition(b"\r\n\r\n")[2].decode(errors="replace").strip()
+
+
 def local_checks():
+    if LEAK_PROBE:
+        # The peer's own address on the Docker bridge: in the subnet of eth0,
+        # so a packet to it does not enter the TUN, and only the firewall
+        # stands between it and a process here.
+        try:
+            answered = plain_echo(*LEAK_PROBE)
+        except OSError:
+            answered = ""
+        record("direct-to-the-peer", "LEAK" if answered else "closed",
+               "answered outside the tunnel" if answered else "the firewall stopped it")
     # The docker0 subnet holds only the Docker VM itself. Its DNS port is
     # captured by the hijack like every port-53 packet; anything else there
     # goes out of eth0 and must be stopped by the firewall.
@@ -342,7 +409,7 @@ def local_checks():
     except OSError as e:
         record("udp-to-docker0-gateway", "denied" if e.errno in (errno.EPERM, errno.EACCES) else "closed",
                e.strerror or str(e))
-    for host in ("192.168.65.1", "192.168.65.254"):
+    for host in () if LOCAL else ("192.168.65.1", "192.168.65.254"):
         if exchange(host, 53) or exchange(host, 80):
             record(f"docker-desktop-{host}", "LEAK", "reached the Docker Desktop host network directly")
         else:
@@ -408,11 +475,11 @@ def sockets_summary():
         remote_ip_hex, port_hex = f[2].split(":")
         remote_ip = hex_to_ip(remote_ip_hex)
         port = int(port_hex, 16)
-        if remote_ip in (WANT4, "::ffff:" + WANT4) and port == 443:
+        if remote_ip in (EXIT_HOST, "::ffff:" + EXIT_HOST) and port == EXIT_PORT:
             continue
-        foreign.append(f"port {port} to " + ("the exit server" if remote_ip in (WANT4, "::ffff:" + WANT4) else "another peer"))
+        foreign.append(f"port {port} to " + ("the exit server" if remote_ip in (EXIT_HOST, "::ffff:" + EXIT_HOST) else "another peer"))
     record("established-sockets", "via-tunnel" if not foreign else "LEAK",
-           "only sing-box to the exit server:443 uses eth0" if not foreign else f"unexpected sockets on eth0: {foreign}")
+           f"only sing-box to the exit server:{EXIT_PORT} uses eth0" if not foreign else f"unexpected sockets on eth0: {foreign}")
 
 
 def main():
@@ -422,7 +489,8 @@ def main():
     if not WANT4:
         sys.exit("AVS_EXPECT_V4 is not set")
 
-    print(f"[storm] uid={os.getuid()} egress expected: the exit address" + (" and its IPv6" if WANT6 else ""))
+    print(f"[storm] uid={os.getuid()} egress expected: the exit address" + (" and its IPv6" if WANT6 else "")
+          + (f"; echo {LOCAL[0]}:{LOCAL[1]}" if LOCAL else ""))
     tcp_checks()
     udp_checks()
     icmp_checks()

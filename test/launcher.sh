@@ -110,7 +110,7 @@ else
 fi
 docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
 if healthy; then ok "the tunnel recovered"; else bad "the tunnel did not recover"; fi
-[ "$(in_session "$A" "curl -s --max-time 15 https://api.ipify.org")" = "$EXIT" ] && ok "session A still leaves through the exit" || bad "session A lost its network"
+[ "$(in_session "$A" "curl -s --max-time 15 $AVS_PROBE_URL")" = "$EXIT" ] && ok "session A still leaves through the exit" || bad "session A lost its network"
 docker rm -f "$A" >/dev/null 2>&1
 if wait_for 90 'test -z "$(tid)"'; then ok "the tunnel went away with its last session"; else bad "the tunnel stayed after the last session"; fi
 

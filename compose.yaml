@@ -9,9 +9,14 @@
 # the tunnel is healthy: `depends_on: service_healthy`.
 name: avs
 
-x-exit: &exit            # the address the outside world must see
-  AVS_EXPECT_V4: ${AVS_EXPECT_V4:?}
-  AVS_EXPECT_V6: ${AVS_EXPECT_V6:-}
+x-exit: &exit            # the address the outside world must see; the echo
+  AVS_EXPECT_V4: ${AVS_EXPECT_V4:?}   # services that report it, when the
+  AVS_EXPECT_V6: ${AVS_EXPECT_V6:-}   # defaults do not fit (the tests replace them)
+  AVS_ECHO_V4: ${AVS_ECHO_V4:-}
+  AVS_ECHO_V6: ${AVS_ECHO_V6:-}
+  AVS_ECHO_NEED: ${AVS_ECHO_NEED:-}
+  AVS_EXIT_HOST: ${AVS_EXIT_HOST:-}
+  AVS_EXIT_PORT: ${AVS_EXIT_PORT:-443}
 
 x-tool: &tool            # what every tool container is given
   network_mode: service:tunnel

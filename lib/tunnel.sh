@@ -19,7 +19,7 @@ profile_field() { # JQ-EXPRESSION FILE — the value, or nothing
 # Reads the exit profile into the run directory and exports what compose.yaml
 # and the containers expect. Nothing is printed.
 load_profile() {
-  local sha addr
+  local sha
   [ -n "$PROFILE_SHA" ] && return 0
   umask 077
   mkdir -p "$RUNDIR" && chmod 700 "$RUNDIR"
@@ -35,9 +35,8 @@ load_profile() {
   EXPECT_V6="$(profile_field .exit.ipv6 "$RUNDIR/tunnel_profile.new")"
   # Where the tunnel connects: the outbound's server, or the endpoint's first peer.
   if [ "$(profile_field 'has("endpoint")' "$RUNDIR/tunnel_profile.new")" = true ]; then
-    addr="$(profile_field '.endpoint.peers[0].address' "$RUNDIR/tunnel_profile.new")"
-    EXIT_HOST="${addr%:*}"; EXIT_PORT="${addr##*:}"
-    EXIT_HOST="${EXIT_HOST#[}"; EXIT_HOST="${EXIT_HOST%]}"
+    EXIT_HOST="$(profile_field '.endpoint.peers[0].address' "$RUNDIR/tunnel_profile.new")"
+    EXIT_PORT="$(profile_field '.endpoint.peers[0].port' "$RUNDIR/tunnel_profile.new")"
   else
     EXIT_HOST="$(profile_field .outbound.server "$RUNDIR/tunnel_profile.new")"
     EXIT_PORT="$(profile_field '.outbound.server_port // 443' "$RUNDIR/tunnel_profile.new")"
@@ -57,6 +56,7 @@ load_profile() {
   export AVS_PROFILE_SHA="$sha"
   export AVS_EXPECT_V4="$EXPECT_V4"
   export AVS_EXPECT_V6="$EXPECT_V6"
+  export AVS_EXIT_HOST="$EXIT_HOST" AVS_EXIT_PORT="$EXIT_PORT"
   PROFILE_SHA="$sha"
 }
 

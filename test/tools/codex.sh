@@ -83,7 +83,8 @@ description = "throw-away profile for the checks: read-only, network on"
 filesystem = { "/" = "read" }
 network = { enabled = true }
 EOF
-got=$( cd "$ws" && CODEX_HOME="$probe_home" codex sandbox -P avs-verify -C "$ws" -- curl -s --max-time 20 https://api.ipify.org 2>/dev/null )
+echo_url="${AVS_ECHO_V4%% *}"; echo_url="${echo_url:-https://api.ipify.org}"   # the tests name their own echo
+got=$( cd "$ws" && CODEX_HOME="$probe_home" codex sandbox -P avs-verify -C "$ws" -- curl -s --max-time 20 "$echo_url" 2>/dev/null )
 if [ -n "$got" ]; then
   [ "$got" = "$want4" ] && ok "network from a sandboxed command leaves through the exit" \
                         || bad "network from a sandboxed command: unexpected exit address"
