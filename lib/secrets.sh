@@ -95,8 +95,8 @@ profile_validate() { # FILE
     jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' "$f" >/dev/null 2>&1 \
       || { echo "the outbound needs a server and a server_port"; return 1; }
   else
-    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0 and (.[0].address | type == "string" and length > 0))' "$f" >/dev/null 2>&1 \
-      || { echo "the endpoint needs an address and a first peer with an address"; return 1; }
+    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0) and (.peers[0].address | type == "string" and length > 0) and (.peers[0].port | type == "number" and . > 0 and . < 65536)' "$f" >/dev/null 2>&1 \
+      || { echo "the endpoint needs an address, and a first peer with an address and a port"; return 1; }
   fi
   return 0
 }
@@ -119,10 +119,10 @@ resolve_v4() { # HOST
 profile_pin() { # FILE — the pinned profile on stdout
   local f="$1" host ip
   if [ "$(jq -r 'has("endpoint")' "$f")" = true ]; then
-    host="$(jq -r '.endpoint.peers[0].address' "$f")"; host="${host%:*}"
+    host="$(jq -r '.endpoint.peers[0].address' "$f")"
     case "$host" in \[*\]) host="${host#\[}"; host="${host%\]}" ;; esac
     ip="$(resolve_v4 "$host")"
-    jq --arg a "$ip" '.endpoint.peers[0].address = ($a + ":" + (.endpoint.peers[0].address | split(":") | last))' "$f"
+    jq --arg a "$ip" '.endpoint.peers[0].address = $a' "$f"
   else
     host="$(jq -r '.outbound.server' "$f")"
     ip="$(resolve_v4 "$host")"

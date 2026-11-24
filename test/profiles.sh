@@ -31,6 +31,7 @@ must_fail "neither an outbound nor an endpoint" '{"exit":{"ipv4":"192.0.2.10"}}'
 must_fail "both an outbound and an endpoint" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"trojan","server":"192.0.2.10","server_port":443,"password":"x"},"endpoint":{"type":"wireguard"}}'
 must_fail "direct as the exit" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"direct"}}'
 must_fail "no server" '{"exit":{"ipv4":"192.0.2.10"},"outbound":{"type":"trojan","server_port":443,"password":"x"}}'
+must_fail "a peer without a port" '{"exit":{"ipv4":"192.0.2.10"},"endpoint":{"type":"wireguard","address":["10.8.0.2/32"],"private_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","peers":[{"address":"192.0.2.10","public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","allowed_ips":["0.0.0.0/0"]}]}}'
 
 echo "RESULT pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

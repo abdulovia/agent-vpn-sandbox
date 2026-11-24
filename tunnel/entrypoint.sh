@@ -73,8 +73,8 @@ profile_problem() {
     jq -e '.outbound | (.server | type == "string" and length > 0) and (.server_port | type == "number" and . > 0 and . < 65536)' \
       "$PROFILE" >/dev/null 2>&1 || echo "the outbound of the profile needs a server and a server_port"
   else
-    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0 and (.[0].address | type == "string" and length > 0))' \
-      "$PROFILE" >/dev/null 2>&1 || echo "the endpoint of the profile needs an address and a first peer with an address"
+    jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0) and (.peers[0].address | type == "string" and length > 0) and (.peers[0].port | type == "number" and . > 0 and . < 65536)' \
+      "$PROFILE" >/dev/null 2>&1 || echo "the endpoint of the profile needs an address, and a first peer with an address and a port"
   fi
 }
 

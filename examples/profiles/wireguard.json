@@ -5,7 +5,7 @@
     "address": ["10.8.0.2/32"],
     "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "peers": [
-      { "address": "192.0.2.10:51820", "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "allowed_ips": ["0.0.0.0/0", "::/0"] }
+      { "address": "192.0.2.10", "port": 51820, "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "allowed_ips": ["0.0.0.0/0", "::/0"] }
     ],
     "mtu": 1380
   }
