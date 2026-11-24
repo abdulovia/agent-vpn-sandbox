@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# The sandbox end to end, without a real exit: a WireGuard peer acts as the
+# exit server, with NAT and an echo server that answers the client's address.
+# The tunnel's inside address (10.99.0.2) is the only right answer; traffic
+# that found its own way out shows another one.
+#
+#   test/ci.sh               the peer on this host (Linux, with sudo)
+#   test/ci.sh --in-docker   the peer in a container (Docker Desktop)
+# With no argument: the container where Docker Desktop is, the host elsewhere.
+# Needs Docker and the network; about twenty minutes.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+# shellcheck source=lib/core.sh
+. lib/core.sh; trap - EXIT
+# shellcheck source=lib/tools.sh
+. lib/tools.sh; trap - EXIT
+for t in $(tool_ids); do export_tags "$t"; done
+SOCKS_PORT="${AVS_SOCKS_PORT:-17895}"
+
+WG_INSIDE=10.99.0.2
+WG_PORT=51820
+PEER_CONTAINER=avs-wg-peer
+mode="${1:-}"
+if [ -z "$mode" ]; then
+  if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -q 'Docker Desktop'; then mode=--in-docker; else mode=host; fi
+fi
+
+pass=0; fail=0
+ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
+bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
+log() { echo "== $* ($(date +%H:%M:%S))"; }
+
+umask 077
+dir="$(mktemp -d "${TMPDIR%/}/avs-ci.XXXXXX")"
+cleanup() {
+  ./agent-vpn-sandbox down >/dev/null 2>&1 || true
+  if [ "$mode" = --in-docker ]; then
+    docker rm -f "$PEER_CONTAINER" >/dev/null 2>&1 || true
+  else
+    sudo sh test/ci/wg-peer.sh down >/dev/null 2>&1 || true
+  fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+
+log "the keys, the peer ($mode)"
+docker image inspect "avs/tunnel:$TUNNEL_TAG" >/dev/null 2>&1 || compose build tunnel >/dev/null
+wg_keypair() { docker run --rm --entrypoint sing-box "avs/tunnel:$TUNNEL_TAG" generate wg-keypair; }
+kp="$(wg_keypair)"
+client_priv="$(printf '%s\n' "$kp" | sed -n 's/^PrivateKey: //p')"
+client_pub="$(printf '%s\n' "$kp" | sed -n 's/^PublicKey: //p')"
+[ -n "$client_priv" ] && [ -n "$client_pub" ] || { echo "cannot generate a key pair"; exit 1; }
+if [ "$mode" = --in-docker ]; then
+  docker build -q -t avs/ci-peer -f test/ci/peer.Dockerfile test/ci >/dev/null
+  docker rm -f "$PEER_CONTAINER" >/dev/null 2>&1 || true
+  docker run -d --name "$PEER_CONTAINER" --cap-add NET_ADMIN --cap-add NET_RAW --sysctl net.ipv4.ip_forward=1 avs/ci-peer sleep infinity >/dev/null
+  server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up)"
+  peer_host="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PEER_CONTAINER")"
+else
+  server_pub="$(WG_CLIENT_PUB="$client_pub" sudo sh test/ci/wg-peer.sh up)"
+  peer_host="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
+fi
+[ -n "$server_pub" ] && [ -n "$peer_host" ] || { echo "the peer did not come up"; exit 1; }
+# The echo is asked at the peer's WireGuard address: reachable through the
+# tunnel only. Its address on the bridge is what a leak would reach directly.
+WG_PEER_INSIDE=10.99.0.1
+echo_url="http://$WG_PEER_INSIDE:8080/ip"
+leak_probe="http://$peer_host:8080/ip"
+
+# The profile of the tests, and what the exit check and the storm ask.
+jq -n --arg peer_host "$peer_host" --argjson port "$WG_PORT" --arg priv "$client_priv" --arg srv "$server_pub" --arg inside "$WG_INSIDE" '
+  {exit: {ipv4: $inside},
+   endpoint: {type: "wireguard", address: [$inside + "/32"], private_key: $priv, mtu: 1380,
+              peers: [{address: $peer_host, port: $port, public_key: $srv, allowed_ips: ["0.0.0.0/0"]}]}}' > "$dir/profile.json"
+export AVS_PROFILE_JSON="$dir/profile.json"
+export AVS_ECHO_V4="$echo_url" AVS_ECHO_NEED=1 AVS_STORM_ECHO="$echo_url" AVS_STORM_LEAK_PROBE="$leak_probe"
+export AVS_EXIT_HOST="$peer_host" AVS_EXIT_PORT="$WG_PORT"
+
+log "a session: the outside world is shown the tunnel's inside address"
+out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
+if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; fi
+
+log "verify"
+./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
+sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
+if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; fi
+
+log "the sign-in proxy"
+(
+  # The launcher's modules, with the settings its entry point would have made.
+  PROFILE_SERVICE="${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}" PROFILE_ACCOUNT="${AVS_PROFILE_ACCOUNT:-exit-profile}"
+  PROFILE_JSON="$AVS_PROFILE_JSON" IDLE_STOP=0
+  # shellcheck source=lib/secrets.sh
+  . lib/secrets.sh
+  # shellcheck source=lib/tunnel.sh
+  . lib/tunnel.sh
+  # shellcheck source=lib/login.sh
+  . lib/login.sh
+  trap - EXIT
+  load_profile
+  with_lock tunnel_create 1 || { echo "the tunnel with the proxy did not come up"; exit 1; }
+  got="$(curl -s --max-time 15 --socks5-hostname "127.0.0.1:$SOCKS_PORT" "$echo_url" || true)"
+  compose rm -sf tunnel >/dev/null 2>&1
+  rm -rf "$RUNDIR"
+  printf '%s' "$got"
+) > "$dir/proxy.out" 2> "$dir/proxy.err"
+got="$(cat "$dir/proxy.out")"
+if [ "$got" = "$WG_INSIDE" ]; then ok "through the proxy the outside world is shown $WG_INSIDE"; else bad "through the proxy got '${got:-nothing}': $(tail -n 1 "$dir/proxy.err")"; fi
+
+log "a wrong key: nothing comes up, and nothing leaves"
+jq --arg bad "$(wg_keypair | sed -n 's/^PublicKey: //p')" '.endpoint.peers[0].public_key = $bad' "$dir/profile.json" > "$dir/bad.json"
+out="$(AVS_PROFILE_JSON="$dir/bad.json" ./agent-vpn-sandbox shell codex -c "curl -s --max-time 8 $echo_url" 2> "$dir/bad.err")"; rc=$?
+if [ "$rc" -ne 0 ] && [ -z "$out" ]; then
+  ok "refused (exit $rc): $(grep -v '^#' "$dir/bad.err" | tail -n 1 | cut -c1-110)"
+else
+  bad "a wrong key: exit $rc, output '${out:-nothing}'"
+fi
+if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]; then ok "nothing of the sandbox is left running"; else bad "something of the sandbox is left running"; fi
+
+log "test/launcher.sh"
+./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
+grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
+if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; fi
+
+log "test/tool.sh"
+./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
+if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; fi
+
+echo "CI: pass=$pass fail=$fail"
+[ "$fail" -eq 0 ]
