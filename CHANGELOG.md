@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] — 2026-11-30
+
+### Added
+- The sandbox: a tunnel service (sing-box with a TUN, a firewall rule that leaves the interface to sing-box alone) and one container per tool in its network namespace, with no capabilities, a read-only root, a ceiling on processes and memory.
+- The exit check from the outside, as the tunnel's healthcheck and again before any tool starts; `avs verify` with the storm of attempts to leave, judged by what the outside world answers.
+- Any sing-box outbound or WireGuard endpoint as the exit, from a profile in the Keychain or a file; nine example profiles; hostnames pinned to addresses when the profile is stored.
+- Claude Code, Codex CLI, Gemini CLI and GitHub Copilot CLI as built-in tools, each installed from a lockfile without install scripts; any other CLI from a small definition file (`avs tools add`).
+- The sign-in through the tunnel's own proxy, with a temporary browser profile forced through it and a leak test page first.
+- The life of the tunnel: never recreated under a running session, reaped after a crash, gone with the last session or kept warm for a while.
+- Carrying the profile and a tool's account to another computer, encrypted with a passphrase; a tool's configuration opened from the host; heavy project directories on volumes.
+- Continuous integration: shellcheck at its strictest, the public audit, every image built, every example profile checked, and an end-to-end run against a WireGuard peer created for the test.
+- The README in English, Russian, Chinese and Spanish; the design, the threat model, profiles and tools documented.
+
+[0.1.0]: https://github.com/abdulovia/agent-vpn-sandbox/releases/tag/v0.1.0
