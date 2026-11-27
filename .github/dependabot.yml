@@ -1,0 +1,28 @@
+# Dependabot keeps the actions, the base images and the tools' lockfiles
+# current, one pull request at a time.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/codex
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/claude
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/gemini
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/copilot
+    schedule:
+      interval: monthly

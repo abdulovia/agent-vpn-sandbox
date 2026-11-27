@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and show-and-tell
+    url: https://github.com/abdulovia/agent-vpn-sandbox/discussions
+    about: For questions, setups worth showing, and ideas not yet shaped into a request.
+  - name: A vulnerability
+    url: https://github.com/abdulovia/agent-vpn-sandbox/security/policy
+    about: Never a public issue: see SECURITY.md.

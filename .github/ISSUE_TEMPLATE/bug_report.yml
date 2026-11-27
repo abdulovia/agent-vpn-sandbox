@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not do what the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste here your real address, your profile, or a tool's token. The logs redact observed addresses; keep them redacted.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or `git rev-parse HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: macOS or Linux, Apple Silicon or Intel, the Docker version (`docker version`).
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: The exit server's kind
+      options:
+        - WireGuard
+        - Shadowsocks
+        - VLESS
+        - Trojan
+        - VMess
+        - Hysteria2
+        - TUIC
+        - SSH
+        - AnyTLS
+        - SOCKS or HTTP proxy
+        - other
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: The tool
+      description: claude, codex, gemini, copilot, or one you added.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command, and what it printed. `avs doctor` and `avs status` output helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: The steps, from a fresh start.
+    validations:
+      required: true
