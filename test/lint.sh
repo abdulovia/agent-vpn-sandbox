@@ -25,6 +25,14 @@ for f in agent-vpn-sandbox install.sh test/*.sh test/lib/*.sh test/tools/*.sh se
   [ -x "$f" ] || { echo "  not executable: $f"; rc=1; }
 done
 
+echo "== the helpers the tests call are the ones lib/env.sh defines"
+# A helper renamed and a caller missed once: the test then fails at runtime only.
+helpers="$(grep -hoE '\b(sb|kit)_[a-z_]+' test/*.sh test/lib/*.sh | sort -u | tr '\n' ' ')"
+if printf '%s' "$helpers" | grep -q 'kit_'; then echo "  a helper of the old names is still called: $helpers"; rc=1; fi
+for h in $helpers; do
+  grep -qE "^(function )?$h\(\)" test/lib/env.sh || { echo "  $h is called but not defined in test/lib/env.sh"; rc=1; }
+done
+
 echo "== the public audit"
 ./test/audit-public.sh || rc=1
 

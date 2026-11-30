@@ -4,11 +4,11 @@
 # Nothing here needs an account.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
-trap kit_teardown EXIT
+trap sb_teardown EXIT
 
 ws="$AVS_ROOT/test/scratch"
 mkdir -p "$ws"
-kit_tunnel_up
-kit_compose run --rm --no-deps -T -w "/host$ws" \
+sb_tunnel_up
+sb_compose run --rm --no-deps -T -w "/host$ws" \
   -v "$AVS_ROOT/test:/kit-test:ro" \
   codex bash /kit-test/tools/codex.sh "/host$ws"

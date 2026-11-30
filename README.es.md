@@ -87,7 +87,7 @@ Para los demás protocolos la segunda parte es `"outbound"` con un outbound de s
 
 | Herramienta | Ejecutar | Sin supervisión | Iniciar sesión | Su propio sandbox de comandos dentro |
 |---|---|---|---|---|
-| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: un token de larga duración; la página se abre por el proxy del túnel | bubblewrap: funciona |
+| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: un token de larga duración; su URL se abre en el navegador que va por el proxy | bubblewrap: funciona |
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`: un código de dispositivo | bubblewrap: funciona, comprobado por efectos |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | una clave de API en `~/.gemini/.env`, o una cuenta de Google | su sandbox opcional necesita Docker o Podman propios: dentro, la valla es el contenedor |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: un código de dispositivo | — |

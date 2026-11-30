@@ -83,7 +83,8 @@ else
   export AVS_EXIT_HOST="$_h" AVS_EXIT_PORT="$_p"
 fi
 # One URL that answers the exit address, for the probes of the tests.
-export AVS_PROBE_URL="${AVS_ECHO_V4%% *}"
+export AVS_PROBE_URL="${AVS_ECHO_V4:-}"
+AVS_PROBE_URL="${AVS_PROBE_URL%% *}"
 [ -n "$AVS_PROBE_URL" ] || export AVS_PROBE_URL=https://api.ipify.org
 export AVS_PROJECT="${AVS_PROJECT:-$AVS_ROOT/test/scratch}"
 mkdir -p "$AVS_PROJECT"

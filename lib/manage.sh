@@ -49,7 +49,7 @@ cmd_status() { # [TOOL]
     stopped) echo "Tunnel:       stopped; its container is replaced by the next session" ;;
     *)       echo "Tunnel:       $state"; echo "  last exit check: $(last_exit_check)" ;;
   esac
-  echo "Sessions:     $(live_sessions)${IDLE_STOP:+   (the tunnel lives $IDLE_STOP min more after the last one)}"
+  echo "Sessions:     $(live_sessions)$([ "${IDLE_STOP:-0}" -gt 0 ] && echo "   (the tunnel lives $IDLE_STOP min more after the last one)")"
   sign="$(signed_in "$tool")"
   case "$sign" in
     yes)    echo "Account:      signed in to $TOOL_NAME (its state is in the volume $HOME_VOLUME)" ;;

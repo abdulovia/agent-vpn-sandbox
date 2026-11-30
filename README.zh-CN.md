@@ -87,7 +87,7 @@ cd ~/code/my-project && avs claude  # 项目就是当前目录
 
 | 工具 | 运行 | 无人值守 | 登录 | 容器内自带的命令沙箱 |
 |---|---|---|---|---|
-| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`：一个长期令牌；页面经由隧道的代理打开 | bubblewrap：可用 |
+| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`：一个长期令牌；它的 URL 在走代理的浏览器里打开 | bubblewrap：可用 |
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`：设备码 | bubblewrap：可用，按效果验证 |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | `~/.gemini/.env` 里的 API 密钥，或 Google 账号 | 它的可选沙箱需要自己的 Docker 或 Podman：在容器里，围栏就是容器本身 |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`：设备码 | — |
