@@ -143,7 +143,7 @@ Se niega a ejecutarse mientras el propio ordenador salga por el mismo servidor (
 ## Plataformas
 
 - **macOS**: Docker Desktop; desarrollado y verificado en Apple Silicon. Las imágenes se construyen también para Intel.
-- **Linux**: Docker Engine; sin llavero, así que el perfil es un archivo. Toda la batería de pruebas, incluida una ejecución de extremo a extremo contra un par WireGuard creado para la prueba ([test/ci.sh](test/ci.sh)), corre en CI sobre Ubuntu.
+- **Linux**: Docker Engine; sin llavero, así que el perfil es un archivo. La regla del cortafuegos entra por el backend de iptables al que responde el kernel del anfitrión, el clásico o nftables; los módulos que necesita (`xt_owner`, `xt_conntrack`) los tiene cualquier anfitrión con Docker, o los carga `modprobe`. Toda la batería de pruebas, incluida una ejecución de extremo a extremo contra un par WireGuard creado para la prueba ([test/ci.sh](test/ci.sh)), corre en CI sobre Ubuntu.
 - **Windows**: por WSL2 y la integración de Docker Desktop, como Linux. Aún sin probar: los reportes son bienvenidos.
 
 ## Preguntas frecuentes

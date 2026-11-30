@@ -46,8 +46,8 @@ OUT="${AVS_CONFIG:-/run/avs/sing-box.json}"
 SB_UID="${AVS_SINGBOX_UID:-590}"
 SB_GID="${AVS_SINGBOX_GID:-590}"
 CAPS="+net_admin,+net_raw"
-IPT=/usr/sbin/iptables-legacy
-IPT6=/usr/sbin/ip6tables-legacy
+IPT=/usr/local/bin/avs-iptables
+IPT6="/usr/local/bin/avs-iptables -6"
 SETPRIV=/bin/setpriv
 LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
 TYPES=/usr/local/lib/avs/outbound-types
@@ -160,6 +160,16 @@ fi
 [ -r "$TYPES" ] && [ -r "$ENDPOINT_TYPES" ] || { echo "tunnel: the lists of kinds are missing" >&2; exit 78; }
 mkdir -p /run/avs
 chmod 755 /run/avs
+
+# Which backend of iptables the kernel answers, for each family: the wrapper
+# tries the legacy one, then the nftables one, and records what worked.
+"$IPT" -w 5 -t filter -L -n >/dev/null 2>&1 || true
+"$IPT6" -w 5 -t filter -L -n >/dev/null 2>&1 || true
+if ! { grep -qx legacy /run/avs/iptables4-backend 2>/dev/null || grep -qx nft /run/avs/iptables4-backend 2>/dev/null; } \
+   || ! { grep -qx legacy /run/avs/iptables6-backend 2>/dev/null || grep -qx nft /run/avs/iptables6-backend 2>/dev/null; }; then
+  echo "tunnel: neither backend of iptables answers in this kernel: the host needs its netfilter modules (xt_owner, xt_conntrack, ip_tables or nf_tables) loaded or loadable" >&2
+  exit 78
+fi
 
 # Only flows that start here are judged by their owner: a connection that is
 # not allowed to begin never gets a reply, so every later packet of it is NEW

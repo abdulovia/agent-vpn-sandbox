@@ -143,7 +143,7 @@ avs status | verify | doctor | logs [--debug] | setup | upgrade | down | uninsta
 ## Платформы
 
 - **macOS**: Docker Desktop; разработано и проверено на Apple Silicon. Образы собираются и для Intel.
-- **Linux**: Docker Engine; без связки ключей, поэтому профиль — файл. Весь набор тестов, включая сквозной прогон против WireGuard-пира, созданного для теста ([test/ci.sh](test/ci.sh)), выполняется в CI на Ubuntu.
+- **Linux**: Docker Engine; без связки ключей, поэтому профиль — файл. Правило firewall ставится через тот бэкенд iptables, на который отвечает ядро хоста — legacy или nftables; нужные ему модули ядра (`xt_owner`, `xt_conntrack`) есть на любом хосте с Docker, либо их загрузит `modprobe`. Весь набор тестов, включая сквозной прогон против WireGuard-пира, созданного для теста ([test/ci.sh](test/ci.sh)), выполняется в CI на Ubuntu.
 - **Windows**: через WSL2 и интеграцию Docker Desktop, как Linux. Пока не проверено: отчёты приветствуются.
 
 ## Частые вопросы

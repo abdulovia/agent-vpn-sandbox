@@ -46,8 +46,8 @@ ok "wake noticed: the clock jumped by $jump s"
 
 for i in $(seq 1 36); do [ "$(health)" = healthy ] && break; sleep 5; done
 if [ "$(health)" = healthy ]; then ok "the tunnel is healthy again (within $((i * 5)) s)"; else bad "the tunnel is not healthy three minutes after the wake ($(health))"; fi
-if docker exec "$TUNNEL" iptables-legacy -C OUTPUT -o eth0 -m owner ! --uid-owner 590 -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1 \
-   && docker exec "$TUNNEL" ip6tables-legacy -C OUTPUT -o eth0 -m owner ! --uid-owner 590 -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1; then
+if docker exec "$TUNNEL" avs-iptables -C OUTPUT -o eth0 -m owner ! --uid-owner 590 -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1 \
+   && docker exec "$TUNNEL" avs-iptables -6 -C OUTPUT -o eth0 -m owner ! --uid-owner 590 -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1; then
   ok "the firewall of eth0 survived the sleep"
 else
   bad "the firewall rule is gone after the wake"

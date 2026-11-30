@@ -73,6 +73,9 @@ if [ "$mode" = --in-docker ]; then
   server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up)"
   peer_host="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PEER_CONTAINER")"
 else
+  # The netfilter modules of the rule, as on any Linux host where nothing has
+  # loaded them: a container cannot load the kernel's modules itself.
+  sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables 2>/dev/null || true
   # sudo does not pass the environment: the key goes through env.
   server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up)"
   peer_host="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
