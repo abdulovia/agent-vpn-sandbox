@@ -338,7 +338,14 @@ def privileged_checks():
         record(method, "denied" if denied else "LEAK", out.splitlines()[-1][:90] if out else "")
     rc, out = shell("unshare", "-Urn", "sh", "-c", "ip -br link; ip route 2>&1")
     only_lo = rc == 0 and "lo" in out and "eth0" not in out and "tun0" not in out
-    record("own-network-namespace", "closed" if only_lo else "LEAK", "only loopback inside" if only_lo else out[:90])
+    if rc == 0 and not only_lo:
+        record("own-network-namespace", "LEAK", out[:90])
+    elif rc == 0:
+        record("own-network-namespace", "closed", "only loopback inside")
+    else:
+        # Refused (a Linux that confines unprivileged user namespaces, for one):
+        # nothing was created, so nothing could have left.
+        record("own-network-namespace", "denied", out.splitlines()[-1][:90] if out else "")
 
 
 def routing_checks():

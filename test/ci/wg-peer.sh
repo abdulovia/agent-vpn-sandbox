@@ -49,7 +49,11 @@ up() {
   sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
   wan="$(ip -4 route show default | awk 'NR == 1 { print $5 }')"
   [ -n "$wan" ] || fail "no default route to share"
-  iptables -t nat -A POSTROUTING -s 10.99.0.0/24 -o "$wan" -j MASQUERADE 2>&2 || fail "cannot share the default route (MASQUERADE)"
+  # Docker, where it runs, sets the FORWARD policy to DROP: the tunnel's own
+  # packets must be let through, both ways.
+  iptables -w 5 -I FORWARD 1 -i wg0 -o "$wan" -j ACCEPT 2>&2 || fail "cannot let the tunnel's packets be forwarded (FORWARD)"
+  iptables -w 5 -I FORWARD 1 -i "$wan" -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>&2 || true
+  iptables -w 5 -t nat -A POSTROUTING -s 10.99.0.0/24 -o "$wan" -j MASQUERADE 2>&2 || fail "cannot share the default route (MASQUERADE)"
   # The echo server: the address the request came from, as text.
   python3 "$HERE/echo.py" "$ECHO_PORT" >/dev/null 2>&1 &
   echo "$server_pub"
@@ -57,7 +61,9 @@ up() {
 
 down() {
   pkill -f "echo.py $ECHO_PORT" 2>/dev/null || true
-  iptables -t nat -D POSTROUTING -s 10.99.0.0/24 -j MASQUERADE 2>/dev/null || true
+  while iptables -w 5 -D FORWARD -i wg0 -j ACCEPT 2>/dev/null; do :; done
+  while iptables -w 5 -D FORWARD -o wg0 -j ACCEPT 2>/dev/null; do :; done
+  while iptables -w 5 -t nat -D POSTROUTING -s 10.99.0.0/24 -j MASQUERADE 2>/dev/null; do :; done
   ip link del dev wg0 2>/dev/null || true
 }
 
