@@ -78,7 +78,7 @@ What a tool container is given, in `compose.yaml`:
 | user | the host user's uid and gid, so project files stay theirs |
 | capabilities | none; `no-new-privileges` |
 | seccomp | `seccomp/userns.json`: Docker's default profile plus unprivileged user namespaces, which bubblewrap needs for Codex CLI's and Claude Code's own sandboxes. Passed explicitly: Docker Desktop reports its daemon default as "unconfined" |
-| filesystem | read-only root; `/tmp`, `/var/tmp`, `/run` as tmpfs; the project at the path it has on the host (`/host/<path>`); one volume, `avs-home`, as `/home/dev` |
+| filesystem | read-only root; `/tmp`, `/var/tmp`, `/run` as tmpfs; the project at the path it has on the host (`/host/<path>`); one volume, `avs-home`, as `/home/dev`: the image makes that directory writable by any uid, because Docker creates the volume from it with its mode, and a session of another uid (every Linux user that is not 501) could not write to its own home otherwise |
 | limits | 2048 processes, 2 GiB of memory (`AVS_PIDS_LIMIT`, `AVS_MEM_LIMIT`) |
 | network | the tunnel's namespace, and nothing else |
 

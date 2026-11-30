@@ -28,7 +28,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN groupmod -n dev dialout \
  && (getent passwd 501 >/dev/null || useradd -u 501 -g 20 -M -d /home/dev -s /bin/bash dev) \
  && mkdir -p /home/dev \
- && chown 501:20 /home/dev
+ && chown 501:20 /home/dev \
+ # Writable by any uid a session may have. Docker creates the home volume from
+ # this directory, with its ownership and mode; a session of another uid (any
+ # Linux user that is not 501) could not write to its own home otherwise, and
+ # no container can give the volume to the user after Docker has made it.
+ && chmod 1777 /home/dev
 
 # Everything a package manager writes lives in HOME: the golang image's /go
 # and the global npm prefix belong to root, and the container never runs as root.
