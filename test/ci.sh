@@ -17,6 +17,10 @@ cd "$ROOT" || exit 1
 . lib/tools.sh; trap - EXIT
 for t in $(tool_ids); do export_tags "$t"; done
 SOCKS_PORT="${AVS_SOCKS_PORT:-17895}"
+# compose.yaml wants these even to build an image; the real ones come with the
+# profile below.
+export AVS_EXPECT_V4=203.0.113.1 AVS_PROJECT="$ROOT/test/scratch" AVS_PROFILE_FILE=/dev/null AVS_PROFILE_SHA=s
+mkdir -p "$AVS_PROJECT"
 
 WG_INSIDE=10.99.0.2
 WG_PORT=51820
