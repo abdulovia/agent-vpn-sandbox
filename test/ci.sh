@@ -62,7 +62,8 @@ if [ "$mode" = --in-docker ]; then
   server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up)"
   peer_host="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PEER_CONTAINER")"
 else
-  server_pub="$(WG_CLIENT_PUB="$client_pub" sudo sh test/ci/wg-peer.sh up)"
+  # sudo does not pass the environment: the key goes through env.
+  server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up)"
   peer_host="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 fi
 [ -n "$server_pub" ] && [ -n "$peer_host" ] || { echo "the peer did not come up"; exit 1; }
