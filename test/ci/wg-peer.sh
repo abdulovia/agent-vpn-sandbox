@@ -31,21 +31,23 @@ command -v wg >/dev/null 2>&1 || {
   fi
 }
 
+fail() { echo "wg-peer: $*" >&2; exit 1; }
+
 up() {
-  [ -n "${WG_CLIENT_PUB:-}" ] || { echo "wg-peer: WG_CLIENT_PUB is needed" >&2; exit 1; }
+  [ -n "${WG_CLIENT_PUB:-}" ] || fail "WG_CLIENT_PUB is needed"
   umask 077
   keys="$(mktemp -d)"
   wg genkey > "$keys/server"
   wg pubkey < "$keys/server" > "$keys/server.pub"
-  ip link add dev wg0 type wireguard
+  ip link add dev wg0 type wireguard 2>&1 || fail "cannot create wg0: has the kernel the wireguard module?"
   ip address add "$WG_INSIDE" dev wg0
-  wg set wg0 private-key "$keys/server" listen-port "$WG_PORT" peer "$WG_CLIENT_PUB" allowed-ips "$WG_CLIENT"
+  wg set wg0 private-key "$keys/server" listen-port "$WG_PORT" peer "$WG_CLIENT_PUB" allowed-ips "$WG_CLIENT" 2>&1 || fail "cannot configure wg0"
   ip link set mtu 1420 up dev wg0
   # The internet behind the peer, as any exit server has it.
   sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
   wan="$(ip -4 route show default | awk 'NR == 1 { print $5 }')"
-  [ -n "$wan" ] || { echo "wg-peer: no default route to share" >&2; exit 1; }
-  iptables -t nat -A POSTROUTING -s 10.99.0.0/24 -o "$wan" -j MASQUERADE
+  [ -n "$wan" ] || fail "no default route to share"
+  iptables -t nat -A POSTROUTING -s 10.99.0.0/24 -o "$wan" -j MASQUERADE 2>&1 || fail "cannot share the default route (MASQUERADE)"
   # The echo server: the address the request came from, as text.
   python3 "$HERE/echo.py" "$ECHO_PORT" >/dev/null 2>&1 &
   cat "$keys/server.pub"
