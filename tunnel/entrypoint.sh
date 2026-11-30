@@ -47,7 +47,6 @@ SB_UID="${AVS_SINGBOX_UID:-590}"
 SB_GID="${AVS_SINGBOX_GID:-590}"
 CAPS="+net_admin,+net_raw"
 IPT=/usr/local/bin/avs-iptables
-IPT6="/usr/local/bin/avs-iptables -6"
 SETPRIV=/bin/setpriv
 LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
 TYPES=/usr/local/lib/avs/outbound-types
@@ -163,10 +162,12 @@ chmod 755 /run/avs
 
 # Which backend of iptables the kernel answers, for each family: the wrapper
 # tries the legacy one, then the nftables one, and records what worked.
-"$IPT" -w 5 -t filter -L -n >/dev/null 2>&1 || true
-"$IPT6" -w 5 -t filter -L -n >/dev/null 2>&1 || true
-if ! { grep -qx legacy /run/avs/iptables4-backend 2>/dev/null || grep -qx nft /run/avs/iptables4-backend 2>/dev/null; } \
-   || ! { grep -qx legacy /run/avs/iptables6-backend 2>/dev/null || grep -qx nft /run/avs/iptables6-backend 2>/dev/null; }; then
+ipt()  { "$IPT" "$@"; }
+ip6t() { "$IPT" -6 "$@"; }
+ipt -w 5 -t filter -L -n >/dev/null 2>&1 || true
+ip6t -w 5 -t filter -L -n >/dev/null 2>&1 || true
+answers() { grep -qx -e legacy -e nft "/run/avs/iptables$1-backend" 2>/dev/null; }
+if ! { answers 4 && answers 6; }; then
   echo "tunnel: neither backend of iptables answers in this kernel: the host needs its netfilter modules (xt_owner, xt_conntrack, ip_tables or nf_tables) loaded or loadable" >&2
   exit 78
 fi
@@ -175,14 +176,14 @@ fi
 # not allowed to begin never gets a reply, so every later packet of it is NEW
 # as well. Packets without a full socket, the acknowledgements and resets the
 # kernel sends for sing-box's own closed connections, are left alone.
-rule() { # iptables-binary -I | -C
+rule() { # iptables-command -I | -C
   if [ "$2" = "-I" ]; then
     "$1" -w 5 -I OUTPUT 1 -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
   else
     "$1" -w 5 -C OUTPUT -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
   fi
 }
-if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }; then
+if ! { rule ipt -I && rule ip6t -I && rule ipt -C && rule ip6t -C; }; then
   echo "tunnel: cannot install the firewall rule on eth0" >&2
   exit 78
 fi
