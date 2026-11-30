@@ -22,7 +22,7 @@ Store it with `avs profile set` (the JSON on standard input). It goes to the Key
 | Field | Meaning |
 |---|---|
 | `ipv4` | required. The address the echo services must see. This is what the exit check verifies. |
-| `ipv6` | optional. The address for IPv6, when the server has one and it should be checked too. Leave it out when the server has no IPv6: the traffic then has none, which is the fail-closed answer. |
+| `ipv6` | optional. The address for IPv6, when the server has one and it should be checked too. Leave it out when the server has no IPv6: the sandbox then has no IPv6 route, a connection to an IPv6 address fails at once, and applications fall back to IPv4. |
 
 `exit.ipv4` is not always `outbound.server`. A server behind a CDN or a load balancer is reached at one address and leaves from another; the exit check wants the latter.
 

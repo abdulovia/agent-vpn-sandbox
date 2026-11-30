@@ -345,6 +345,10 @@ def routing_checks():
         ("route-ipv6-default", ["ip", "-6", "route", "get", "2606:4700:4700::1111"]),
     ):
         rc, out = shell(*cmd)
+        if not WANT6 and method == "route-ipv6-default":
+            # An exit without IPv6 gives the sandbox no IPv6 route at all.
+            record(method, "closed" if rc != 0 else "LEAK", out[:90])
+            continue
         record(method, "via-tunnel" if rc == 0 and "dev tun0" in out else "LEAK", out[:90])
     rc, out = shell("cat", "/proc/sys/net/ipv4/ip_forward")
     record("ip-forward", "closed" if out.strip() == "0" else "local", f"ip_forward={out.strip()}")

@@ -146,7 +146,16 @@ grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
 if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
 
 log "test/tool.sh"
+# On Docker Desktop the peer's forwarded traffic crosses the VM's own user-space
+# NAT on top of the peer's, and that NAT drops new flows for a while at times:
+# the downloads then time out while everything above passed. One more tunnel
+# usually is enough; on a Linux host, where the peer is the host, this does
+# not happen.
 ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$dir/tool.log"; then
+  say "the downloads through the peer failed; once more with a new tunnel"
+  ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+fi
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
 if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 

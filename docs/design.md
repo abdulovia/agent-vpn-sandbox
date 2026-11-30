@@ -36,6 +36,10 @@ sing-box runs as uid 590. Everything else that tries to start a connection on `e
 
 Only *new* flows are judged. Once a connection is not allowed to begin, no reply ever comes, so every later packet of it is new as well. The exception is sing-box's own traffic: after sing-box closes a connection, the kernel still sends acknowledgements and resets for it, and those packets have no socket, hence no owner. Without `--ctstate NEW` the rule dropped them and the tunnel broke on every closed connection.
 
+### No IPv6 without an exit's IPv6
+
+An exit without an IPv6 address gives the sandbox none: the TUN then has an IPv4 address only, and no IPv6 route. A connection to an IPv6 address fails at once and the application falls back to IPv4 — rather than being accepted by the TUN and then waiting for a timeout, which is what happens when a proxy has nowhere to send the packet. Give the profile the exit's IPv6 address (`exit.ipv6`) when the server has one: the tunnel has both families then, and the exit check verifies both.
+
 ### DNS
 
 Port 53 is hijacked at the TUN (`hijack-dns` for DNS packets and for the port), and names are resolved over DoH at `1.1.1.1` through the tunnel (`detour: exit`; in sing-box's current DNS format a server goes direct unless `detour` is set). The tool container gets `1.1.1.1` as its resolver, so nothing asks the host's, and Docker's embedded resolver is not listening in this namespace.
