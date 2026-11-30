@@ -116,7 +116,7 @@ if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve thr
 log "verify"
 ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
 sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
-if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 25; fi
+if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 60; fi
 
 log "the sign-in proxy"
 (
