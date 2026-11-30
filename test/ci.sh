@@ -103,6 +103,16 @@ log "a session: the outside world is shown the tunnel's inside address"
 out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
 if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
 
+log "names resolve through the tunnel"
+out="$(./agent-vpn-sandbox shell codex -c '
+  getent hosts github.com >/dev/null && echo "getent: resolved" || echo "getent: FAILED"
+  echo "the DoH server itself over the tunnel: HTTP $(curl -sS -o /dev/null -w "%{http_code}" --max-time 8 https://1.1.1.1/ 2>&1 | tail -c 3)"
+  echo "a DoH query over the tunnel: $(curl -sS --max-time 8 -H "accept: application/dns-json" "https://1.1.1.1/dns-query?name=github.com&type=A" 2>&1 | head -c 90)"
+  echo "the resolver of the sandbox: $(head -n 3 /etc/resolv.conf | grep nameserver | tr "\n" " ")"
+' 2>/dev/null)"
+printf '%s\n' "$out" | sed 's/^/    /' | cut -c1-140
+if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
+
 log "verify"
 ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
 sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40

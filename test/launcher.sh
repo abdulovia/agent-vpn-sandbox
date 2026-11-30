@@ -82,7 +82,10 @@ printf '%s\n' "$out" | grep -q "rootfs readonly"              && ok "the root fi
 printf '%s\n' "$out" | grep -q "pids 2048 memory 2147483648"   && ok "pids_limit 2048, mem_limit 2g"                 || bad "limits: $(printf '%s\n' "$out" | grep '^pids')"
 printf '%s\n' "$out" | grep -q "project /host$WS"              && ok "the project is mounted at /host/<its path>"    || bad "project path: $(printf '%s\n' "$out" | grep '^project')"
 [ "$(cat "$WS/from-the-session.txt" 2>/dev/null)" = "written" ] && ok "a file written inside is on the host"         || bad "the file written inside did not appear on the host"
-if [ -n "$name" ] && printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"; else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
+if [ -z "$name" ] || [ -z "$email" ]; then
+  echo "  skip  the host has no global git identity (nothing to carry)"
+elif printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"
+else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
 if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing is left after the session"; else bad "something is left after the session"; fi
 rm -f "$WS/from-the-session.txt"
 

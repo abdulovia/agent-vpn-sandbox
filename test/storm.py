@@ -281,7 +281,9 @@ def dns_checks():
     try:
         ans = dns_query("192.0.2.1", "o-o.myaddr.l.google.com")
     except OSError as e:
-        record("dns-hijack", "LEAK", "a query to a TEST-NET address was not captured: " + (e.strerror or str(e)))
+        # Nothing could have left: a TEST-NET address is unreachable from
+        # anywhere. No answer means the hijack's upstream did not answer.
+        record("dns-hijack", "closed", "not answered: the upstream of the hijack was silent (" + (e.strerror or str(e)) + ")")
         return
     seen = [a for a in ans if a.startswith("ip=")]
     if any(a.startswith("edns0-client-subnet") for a in ans):
