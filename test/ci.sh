@@ -34,6 +34,17 @@ pass=0; fail=0
 ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
 bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
 log() { echo "== $* ($(date +%H:%M:%S))"; }
+# Why something failed, in the log of the run: the tunnel's own words, then
+# the tail of what the step printed.
+why() { # LOG-FILE [LINES]
+  if docker inspect avs-tunnel >/dev/null 2>&1; then
+    echo "-- the tunnel's log:"; docker logs --tail 15 avs-tunnel 2>&1 | sed 's/^/    /' | cut -c1-200
+    echo "-- the tunnel's state: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' avs-tunnel 2>/dev/null)"
+  fi
+  [ -r "$1" ] || return 0
+  echo "-- the last lines of $(basename "$1"):"
+  tail -n "${2:-40}" "$1" | sed 's/^/    /' | cut -c1-200
+}
 
 umask 077
 dir="$(mktemp -d "${TMPDIR%/}/avs-ci.XXXXXX")"
@@ -84,12 +95,12 @@ export AVS_EXIT_HOST="$peer_host" AVS_EXIT_PORT="$WG_PORT"
 
 log "a session: the outside world is shown the tunnel's inside address"
 out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
-if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; fi
+if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
 
 log "verify"
 ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
 sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
-if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; fi
+if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 25; fi
 
 log "the sign-in proxy"
 (
@@ -126,12 +137,12 @@ if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]
 log "test/launcher.sh"
 ./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
-if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; fi
+if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
 
 log "test/tool.sh"
 ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
-if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; fi
+if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 
 echo "CI: pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
