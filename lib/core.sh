@@ -1,7 +1,11 @@
 # shellcheck shell=bash
-# core.sh — state and helpers every command relies on. Sourced by the launcher.
-
+# core.sh — state and helpers every command relies on. Sourced by the launcher,
+# directly by the tests. The state below is read in the other modules.
 # shellcheck disable=SC2034
+
+# A Mac always sets it; a Linux runner does not.
+TMPDIR="${TMPDIR:-/tmp}"
+
 PROJECT=avs
 TUNNEL=$PROJECT-tunnel
 SINGBOX_UID=590

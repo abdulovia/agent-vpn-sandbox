@@ -13,6 +13,7 @@
 # them.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+TMPDIR="${TMPDIR:-/tmp}"   # not set on every Linux
 
 if git rev-parse --git-dir >/dev/null 2>&1; then
   list=$(git ls-files; git ls-files --others --exclude-standard)
