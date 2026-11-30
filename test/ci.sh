@@ -70,19 +70,22 @@ if [ "$mode" = --in-docker ]; then
   docker build -q -t avs/ci-peer -f test/ci/peer.Dockerfile test/ci >/dev/null
   docker rm -f "$PEER_CONTAINER" >/dev/null 2>&1 || true
   docker run -d --name "$PEER_CONTAINER" --cap-add NET_ADMIN --cap-add NET_RAW --sysctl net.ipv4.ip_forward=1 avs/ci-peer sleep infinity >/dev/null
-  server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up 2>/dev/null | tail -n 1)"
+  # The key is the peer's one line on stdout; whatever it said otherwise is
+  # shown only when it did not come up.
+  server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up 2>"$dir/peer.err" | tail -n 1)"
   peer_host="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PEER_CONTAINER")"
 else
   # The netfilter modules of the rule, as on any Linux host where nothing has
   # loaded them: a container cannot load the kernel's modules itself.
   sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables 2>/dev/null || true
   # sudo does not pass the environment: the key goes through env.
-  server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up 2>/dev/null | tail -n 1)"
+  server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up 2>"$dir/peer.err" | tail -n 1)"
   peer_host="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 fi
-[ -n "$server_pub" ] && [ -n "$peer_host" ] || { echo "the peer did not come up"; exit 1; }
-# The echo is asked at the peer's WireGuard address: reachable through the
-# tunnel only. Its address on the bridge is what a leak would reach directly.
+if [ -z "$server_pub" ] || [ -z "$peer_host" ]; then
+  echo "the peer did not come up:"; sed 's/^/    /' "$dir/peer.err" | tail -n 15
+  exit 1
+fi
 WG_PEER_INSIDE=10.99.0.1
 echo_url="http://$WG_PEER_INSIDE:8080/ip"
 leak_probe="http://$peer_host:8080/ip"
