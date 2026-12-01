@@ -32,9 +32,12 @@ session() { # TOOL COMPOSE-RUN ARGUMENTS... — a one-off container in the proje
 cmd_run() { # TOOL ARGS...
   local tool="$1"; shift
   local rc=0
+  tool_load "$tool"
   start_environment "$tool"
   if [ ${#tty[@]} -eq 0 ]; then watch_tunnel & WATCHER=$!; fi
-  session "$tool" "$@" || rc=$?
+  # A command given to `compose run` replaces the image's CMD, where the
+  # tool's name was: without it the arguments reach the entrypoint alone.
+  session "$tool" "$TOOL_BIN" "$@" || rc=$?
   after_session
   exit "$rc"
 }
@@ -43,6 +46,7 @@ cmd_run() { # TOOL ARGS...
 cmd_exec() { # TOOL PROMPT [ARGS...]
   local tool="$1" prompt="$2"; shift 2
   local rc=0
+  tool_load "$tool"
   start_environment "$tool"
   session "$tool" $TOOL_EXEC "$prompt" "$@" </dev/null || rc=$?
   after_session

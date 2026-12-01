@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - A session or a sign-in started from a terminal: the launcher stopped at once with `tty[@]: unbound variable` on macOS, whose `/bin/bash` is 3.2 and treats an empty array as unset. None of the tests saw it, as they run the launcher without a terminal; the lint now refuses an array that is emptied somewhere and expanded without the guard.
+- A tool the user brings is built on its first run, as the docs say, and `avs upgrade` rebuilds: compose asks for the exit's address and the profile's file even to build, and both built before the profile was loaded. The tests export those values to the launcher, which is why none of them saw it; the test of the first run withholds them now.
+- A tool's own arguments reach it: `avs codex --version`, `avs claude --resume` and any other first argument stopped at the image's entrypoint, because a command given to `docker compose run` replaces the image's `CMD`, where the tool's name was. The launcher names the tool itself.
+- `avs exec <tool> "…"` runs: it stopped with `TOOL_EXEC: unbound variable`, as the tool's definition was never loaded before its command was built. Both were found by the test of a tool the user brings, which runs the launcher as a person does, without the variables the other tests export for it.
 
 ## [0.1.0] — 2026-11-30
 
