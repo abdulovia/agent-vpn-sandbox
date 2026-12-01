@@ -139,6 +139,15 @@ services:
       args:
         BASE_TAG: ${AVS_BASE_TAG:?}
     image: avs/claude:${AVS_CLAUDE_TAG:?}
+  
+  opencode:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/opencode/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/opencode:${AVS_OPENCODE_TAG:?}
 
   gemini:
     <<: *tool
