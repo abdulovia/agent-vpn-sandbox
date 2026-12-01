@@ -69,6 +69,7 @@ The launcher's `lib/tunnel.sh` owns it:
 - **One at a time.** A `noclobber` lock file holding the launcher's PID; a lock of a process that is gone is stale.
 - **Gone with the last session**, unless `AVS_IDLE_STOP` keeps it warm for a number of minutes.
 
+Four of these times are the e2e's to shorten, so that a test waits seconds where a user would wait minutes: `AVS_HEALTH_INTERVAL` (the healthcheck, 30 s), `AVS_HEALTH_START` (its start period, 20 s), `AVS_TUNNEL_WAIT` (the wait under sessions, 90 s) and `AVS_STALE_AFTER` (the age of a tunnel without sessions, 120 s). The defaults are the ones above; a user never needs to set them.
 ## The tool container
 
 What a tool container is given, in `compose.yaml`:

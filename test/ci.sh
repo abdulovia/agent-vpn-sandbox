@@ -7,7 +7,8 @@
 #   test/ci.sh               the peer on this host (Linux, with sudo)
 #   test/ci.sh --in-docker   the peer in a container (Docker Desktop)
 # With no argument: the container where Docker Desktop is, the host elsewhere.
-# Needs Docker and the network; about twenty minutes.
+# Needs Docker and the network: minutes, not tens of them, and each stage says
+# how long the one before it took.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
@@ -33,7 +34,18 @@ fi
 pass=0; fail=0
 ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
 bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
-log() { echo "== $* ($(date +%H:%M:%S))"; }
+# Each stage says how long the one before it took: where the minutes go.
+log() { # TITLE
+  local now; now=$(date +%s)
+  [ -z "${log_at:-}" ] || echo "==   the stage before: $((now - log_at)) s"
+  echo "== $* ($(date +%H:%M:%S))"
+  log_at="$now"
+}
+# How long a script's own stages took, from its "== … (HH:MM:SS)" lines.
+stages() { # LOG-FILE
+  sed -n 's/^== \(.*\) (\([0-9:]*\))$/\2 \1/p' "$1" \
+    | awk -F'[ :]' '{ s = $1 * 3600 + $2 * 60 + $3; sub(/^[0-9:]+ /, ""); if (n++) printf "    %3d s  %s\n", s - p, line; p = s; line = $0 }'
+}
 # Why something failed, in the log of the run: the tunnel's own words, then
 # the tail of what the step printed.
 why() { # LOG-FILE [LINES]
@@ -98,6 +110,11 @@ jq -n --arg peer_host "$peer_host" --argjson port "$WG_PORT" --arg priv "$client
 export AVS_PROFILE_JSON="$dir/profile.json"
 export AVS_ECHO_V4="$echo_url" AVS_ECHO_NEED=1 AVS_STORM_ECHO="$echo_url" AVS_STORM_LEAK_PROBE="$leak_probe"
 export AVS_EXIT_HOST="$peer_host" AVS_EXIT_PORT="$WG_PORT"
+# The timers of the product stay what they are for a user; the e2e gives the
+# code under test short ones, so that a stage waits seconds, not minutes: the
+# tunnel's healthcheck (every 30 s, 20 s to come up), one echo request (6 s),
+# the age after which a tunnel without sessions is replaced (120 s).
+export AVS_HEALTH_INTERVAL=3s AVS_HEALTH_START=10s AVS_ECHO_TIMEOUT=3 AVS_STALE_AFTER=30
 
 log "a session: the outside world is shown the tunnel's inside address"
 out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
@@ -153,6 +170,8 @@ if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]
 log "test/launcher.sh"
 ./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
+echo "  where its minutes went:"
+stages "$dir/launcher.log"
 if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
 
 log "test/tool.sh"
@@ -169,5 +188,6 @@ fi
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
 if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 
+log "the end"
 echo "CI: pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

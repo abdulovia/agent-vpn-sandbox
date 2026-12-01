@@ -150,12 +150,15 @@ tunnel_up() {
     # The same profile, and not a login tunnel left behind: reuse it.
     if [ "$(tunnel_label avs.profile-sha)" = "$PROFILE_SHA" ] && [ "$(tunnel_label avs.socks)" != 1 ]; then return 0; fi
   elif [ "$(live_sessions)" -gt 0 ]; then
+    # Not recreated under sessions: waited for, AVS_TUNNEL_WAIT seconds (the
+    # e2e shortens it), and then the launch fails and leaves them alone.
     say "the tunnel has not confirmed its exit yet, and sessions are running: waiting, recreating nothing."
-    for _ in $(seq 1 45); do
-      sleep 2
+    local waited=0
+    while [ "$waited" -lt "${AVS_TUNNEL_WAIT:-90}" ]; do
+      sleep 2; waited=$((waited + 2))
       [ "$(tunnel_state)" = healthy ] && return 0
     done
-    die "the tunnel did not confirm its exit within 90 s. Running sessions are left alone.$(echo; tunnel_reason)"
+    die "the tunnel did not confirm its exit within ${AVS_TUNNEL_WAIT:-90} s. Running sessions are left alone.$(echo; tunnel_reason)"
   fi
   with_lock tunnel_create
 }
@@ -180,7 +183,8 @@ tunnel_create() { # [with-socks]
 # directories, a run directory without a tunnel. A tunnel younger than two
 # minutes is left alone: another launch may be bringing its session up. With
 # an idle timeout the tunnel is meant to outlive its sessions, so a healthy
-# one is not touched at all.
+# one is not touched at all. "Older" is AVS_STALE_AFTER seconds, 120 unless
+# the e2e shortens it.
 reap_stale() {
   local d state
   for d in "${TMPDIR%/}"/avs.* "${TMPDIR%/}"/avs-*.??????; do
@@ -193,7 +197,7 @@ reap_stale() {
     return 0
   fi
   if [ "$(live_sessions)" -eq 0 ]; then
-    if [ "$state" = stopped ] || { [ "${IDLE_STOP:-0}" = 0 ] && [ "$(tunnel_age)" -gt 120 ]; }; then
+    if [ "$state" = stopped ] || { [ "${IDLE_STOP:-0}" = 0 ] && [ "$(tunnel_age)" -gt "${AVS_STALE_AFTER:-120}" ]; }; then
       compose rm -sf tunnel >/dev/null 2>&1 || true
       [ -z "$PROFILE_SHA" ] && rm -rf "$RUNDIR"
     fi
