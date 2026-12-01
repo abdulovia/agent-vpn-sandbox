@@ -125,6 +125,30 @@ if [ "$(label avs.profile-sha)" = "$want" ]; then ok "with no session left, the 
 wait "$pidmod" 2>/dev/null
 rm -f "$mod"
 
+log "a tool the user brings: built on its first run, and named in its command"
+# The profile reaches the launcher the way it reaches a person's: loaded by
+# the launcher itself. The variables this library exports would hide #21.
+as_a_person() { env -u AVS_PROFILE_FILE -u AVS_PROFILE_SHA -u AVS_EXPECT_V4 -u AVS_EXPECT_V6 AVS_PROFILE_JSON="$AVS_PROFILE_FILE" "$@"; }
+cat > "$WS/toy.sh" <<'EOF'
+TOOL_NAME="Toy"
+TOOL_BIN="toy"
+TOOL_EXEC="toy"
+TOOL_INSTALL="printf '#!/bin/sh\necho toy 1.0\n' > /usr/local/bin/toy && chmod 0755 /usr/local/bin/toy"
+EOF
+"$CS" tools add "$WS/toy.sh" >/dev/null 2>&1
+for img in $(docker images --format '{{.Repository}}:{{.Tag}}' avs/toy); do docker rmi -f "$img" >/dev/null 2>&1; done
+out=$(cd "$WS" && as_a_person "$CS" shell toy -c toy 2>&1 </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "built on its first run, and the tool answers in its image"
+else bad "the first run of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
+out=$(cd "$WS" && as_a_person "$CS" exec toy "built" 2>&1 </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the unattended form names the tool: avs exec runs"
+else bad "avs exec of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
+out=$(cd "$WS" && as_a_person "$CS" run toy --version 2>&1 </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the tool's own arguments reach it"
+else bad "the arguments of a tool (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
+"$CS" tools remove toy >/dev/null 2>&1
+rm -f "$WS/toy.sh"
+
 log "what a crash leaves behind"
 sb_tunnel_up >/dev/null 2>&1; idA=$(tid)
 docker stop "$TUNNEL" >/dev/null 2>&1

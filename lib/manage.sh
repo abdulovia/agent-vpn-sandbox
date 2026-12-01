@@ -146,6 +146,8 @@ cmd_setup() { # [TOOL]
 cmd_upgrade() {
   docker_ok
   local t img svc rc=0
+  # compose.yaml asks for the exit's address and the profile's file even to build.
+  load_profile
   say "rebuilding every image without the cache (needs the network)…"
   for svc in tunnel base $(tool_ids | tr '\n' ' '); do
     compose build --pull --no-cache "$svc" 2>&1 | tail -n 3 || rc=$?

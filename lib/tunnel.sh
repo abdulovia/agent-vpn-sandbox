@@ -125,6 +125,9 @@ ensure_images() { # TOOL
   local tool="$1" img
   for img in "avs/tunnel:$TUNNEL_TAG" "avs/base:$BASE_TAG" "avs/$tool:$(tool_tag "$tool")"; do
     docker image inspect "$img" >/dev/null 2>&1 && continue
+    # compose.yaml asks for the exit's address and the profile's file even to
+    # build, and a session or a sign-in builds before its tunnel loads them.
+    [ -n "$PROFILE_SHA" ] || load_profile
     say "building the images (the first run, or changed inputs; needs the network)…"
     # One after another: a tool image is FROM the base image, which has to
     # exist before compose resolves it.
