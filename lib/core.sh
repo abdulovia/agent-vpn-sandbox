@@ -9,7 +9,12 @@ TMPDIR="${TMPDIR:-/tmp}"
 PROJECT=avs
 TUNNEL=$PROJECT-tunnel
 SINGBOX_UID=590
+# The home volume of the tool a command is about: its own, so that one tool's
+# token is not another's. Until a tool is loaded it names the shared home of an
+# earlier version, which compose commands that mount nothing may use.
 HOME_VOLUME=$PROJECT-home
+export AVS_HOME_VOLUME="$HOME_VOLUME"
+home_volume() { echo "$PROJECT-home-$1"; }
 GATE=/usr/local/lib/avs/egress-check.sh
 
 # Per-invocation temporary directory (secrets in transit); removed on exit.

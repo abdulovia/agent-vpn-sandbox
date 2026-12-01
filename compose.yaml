@@ -175,5 +175,8 @@ secrets:
     file: ${AVS_PROFILE_FILE:?}
 
 volumes:
+  # Each tool's own home volume, named by the launcher (avs-home-<tool>), so
+  # that one tool's token is not another's. By hand, name it:
+  #   AVS_HOME_VOLUME=avs-home-claude docker compose run claude
   home:
-    name: avs-home
+    name: ${AVS_HOME_VOLUME:?}

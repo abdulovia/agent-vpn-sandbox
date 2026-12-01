@@ -18,7 +18,7 @@ A VPN switched on for the whole computer is a setting that gets switched off, or
 - **Verified from the outside.** Every 30 seconds, and again before any tool starts, echo services are asked which address they see. Two must name your server's address and none may name another. Otherwise the sandbox stays without network — the check never prints the wrong address, since that one could be yours.
 - **DNS goes the same way.** Every port-53 packet is captured and resolved over DoH through the tunnel. No resolver of the host: no DNS leak.
 - **The agent's own sandbox keeps working.** Codex CLI and Claude Code sandbox their commands with bubblewrap; the container's seccomp profile allows the user namespaces that needs. You get both fences.
-- **Nothing else of the computer.** No capabilities, a read-only root filesystem, a ceiling on processes and memory, the project mounted at its own path, and a home volume for the tools. No Docker socket, no Keychain, no other directories.
+- **Nothing else of the computer.** No capabilities, a read-only root filesystem, a ceiling on processes and memory, the project mounted at its own path, and a home volume of each tool's own. No Docker socket, no Keychain, no other directories.
 
 ## How it works
 
@@ -166,7 +166,7 @@ If it gives you a configuration sing-box speaks and a fixed address you know, ye
 For Codex CLI and Claude Code, yes: both use bubblewrap, and the seccomp profile allows what it needs. Gemini CLI's optional sandbox needs Docker or Podman of its own, which a container cannot have; inside agent-vpn-sandbox the container is the fence.
 
 **What of my computer can the agent reach?**
-The project directory, mounted at the same path it has on the host, and the home volume with the tools' state. Nothing else: no other directories, no Docker socket, no Keychain. The agent's own permissions still apply on top of that.
+The project directory, mounted at the same path it has on the host, and the tool's own home volume with its state. Nothing else: no other directories, no Docker socket, no Keychain. The agent's own permissions still apply on top of that.
 
 **Does it work with an IDE's agent extension?**
 Not in this version: the extension runs outside the sandbox. The CLI inside it is the supported way; [the roadmap](https://github.com/abdulovia/agent-vpn-sandbox/milestones) tracks the rest.

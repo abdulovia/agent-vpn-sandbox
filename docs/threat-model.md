@@ -31,7 +31,7 @@ The exit address itself is checked by the outside world (`egress-check.sh`), twi
 
 - **The content of the traffic.** The sandbox controls *where from* and *where to*, not *what*. An agent that wants to send the project's files somewhere can do so through the tunnel as through any network. The exit server sees the traffic's metadata, as any VPN server does.
 - **The agent's work on the project.** It can read and write the project directory; that is its job. Use git.
-- **The agent's own credentials.** The tool's account token is in the home volume, readable by the agent's process, because the tool needs it. A token for one tool is not readable by a container of another tool only if the tools run in separate sessions; they share the volume.
+- **The agent's own credentials.** The tool's account token is in the home volume, readable by the agent's process, because the tool needs it. It is not in any other tool's: each tool has a home volume of its own (`avs-home-<tool>`), so a session of one tool cannot read another's token.
 - **A tool's own bugs.** A coding agent that deletes the wrong file inside the project has not escaped anything.
 - **Traffic analysis.** The traffic to the exit server is what it is: a tunnel. Nothing here makes it look like something else.
 - **The exit server's operator.** The traffic leaves from the server, in the clear to its destination; the operator of the server can see where it goes.
