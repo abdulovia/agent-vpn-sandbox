@@ -30,7 +30,7 @@ exec </dev/null
 
 PLACEHOLDER='(.)\1{30}'   # thirty-one or more identical characters in a row
 NIL_UUID='(00000000|ffffffff)-(0000|ffff)-(0000|ffff)-(0000|ffff)-(0000|ffff){3}|00000000-0000-4000-8000-000000000000'
-KNOWN_SERVICE_IPS='1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4'
+KNOWN_SERVICE_IPS='1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9'
 # Where a tool's package, its login page and its installer may name their maker.
 TOOL_FILES='^tools/[a-z0-9-]+/(package(-lock)?\.json|Dockerfile|tool\.sh):'
 

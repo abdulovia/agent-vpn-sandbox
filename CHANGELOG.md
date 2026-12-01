@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- The resolver is the profile's to choose (#8): `dns` names the DNS-over-HTTPS server — its address, a name for TLS, a port, a path — and the rule-sets whose names get no answer at all. Without it, names are resolved at `1.1.1.1` as before. A hostname is pinned to an address when the profile is stored, as the server is, and kept as the name for TLS.
 - OpenCode as a built-in tool, brought in by @samriddhi34 in #18: from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64.
 - A test that starts the launcher from a terminal, as a person does — every other test runs it without one — and tests of a link to the launcher, of `install.sh` beside such a link, and of what a refused `profile set` leaves in the temporary directory (#27).
 

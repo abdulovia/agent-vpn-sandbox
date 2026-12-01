@@ -73,6 +73,27 @@ Where the protocol needs a server name for TLS and the profile gives none (`tls.
 
 A name that resolves to several addresses is pinned to the first; `avs profile set` again after a change of the server's address.
 
+## The resolver
+
+Names are resolved over DNS-over-HTTPS through the tunnel, at `1.1.1.1` unless the profile says where. `dns` is optional; [examples/profiles/resolver.json](../examples/profiles/resolver.json) has all of it:
+
+```json
+"dns": {
+  "server": "9.9.9.9",
+  "name": "dns.quad9.net",
+  "block": [ "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs" ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `server` | required when `dns` is there. The resolver's address, IPv4 or IPv6 (an IPv6 one needs an exit with IPv6). A hostname is pinned to its first address when the profile is stored, as the server is. |
+| `name` | optional. The name for TLS when the server is reached by its address but serves under a name. A hostname given as `server` ends up here when this is empty. |
+| `port`, `path` | optional: `443` and `/dns-query` without them. |
+| `block` | optional. URLs of sing-box rule-sets; what they list gets no answer at all. They are fetched through the exit when the tunnel starts. |
+
+A rule-set is the one thing in a profile that is someone else's. It can only make a name get no answer, never send the traffic anywhere, and it is fetched over the tunnel like everything else.
+
 ## Exits that are not one address
 
 A service that rotates its exit address — most commercial VPNs on their shared servers — cannot be verified by the exit check and is not supported yet. A commercial VPN that gives a fixed address and a configuration sing-box speaks works like any other server.
