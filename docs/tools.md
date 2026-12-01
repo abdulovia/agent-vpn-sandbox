@@ -1,6 +1,6 @@
 # Tools
 
-A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
+A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
 
 ## The definition
 
@@ -35,23 +35,22 @@ The unattended forms: `claude -p`, `codex exec`, `gemini --prompt`, `copilot --p
 
 ## A tool the user brings
 
-[`examples/tools/opencode.sh`](../examples/tools/opencode.sh) is the example:
+[`examples/tools/qwen-code.sh`](../examples/tools/qwen-code.sh) is the example:
 
 ```sh
-TOOL_NAME="OpenCode"
-TOOL_BIN="opencode"
-TOOL_INSTALL="npm install -g --no-audit --no-fund opencode-ai@1.19.6"
-TOOL_EXEC="opencode run"
-TOOL_LOGIN="opencode auth login"
-TOOL_STATE="/home/dev/.config/opencode /home/dev/.local/share/opencode"
-TOOL_CONFIG="/home/dev/.config/opencode/opencode.json"
-TOOL_SIGNED_IN='test -s /home/dev/.local/share/opencode/auth.json'
+TOOL_NAME="Qwen Code"
+TOOL_BIN="qwen"
+TOOL_INSTALL="npm install -g --no-audit --no-fund @qwen-code/qwen-code@0.29.1"
+TOOL_EXEC="qwen"
+TOOL_STATE="/home/dev/.qwen"
+TOOL_CONFIG="/home/dev/.qwen/settings.json"
+TOOL_SIGNED_IN='test -s /home/dev/.qwen/oauth_creds.json'
 ```
 
 ```
-avs tools add examples/tools/opencode.sh      # copies it to tools.d/opencode.sh
-avs opencode                                   # its image is built on the first run
-avs tools remove opencode
+avs tools add examples/tools/qwen-code.sh      # copies it to tools.d/qwen-code.sh
+avs qwen-code                                  # its image is built on the first run
+avs tools remove qwen-code
 ```
 
 The file's name is the tool's id: lowercase letters, digits and hyphens. `avs tools add` generates the image's Dockerfile and the compose entry (extending the `tool` service, the shape every tool service has); both are regenerated on every add and remove, and `tools.d/` is git-ignored.
@@ -59,9 +58,11 @@ The file's name is the tool's id: lowercase letters, digits and hyphens. `avs to
 Two things to decide in `TOOL_INSTALL`:
 
 - **Pin the version.** The built-ins are installed from lockfiles; a user's tool gets what its command installs, so name the version.
-- **Install scripts.** The built-ins run none (`--ignore-scripts`), which is the safer default; a tool whose postinstall does something necessary needs it, and then the file says so. OpenCode is that case; Claude Code is the other way around, its binary linked by hand.
+- **Install scripts.** The built-ins run none (`--ignore-scripts`), which is the safer default; where a postinstall would only put the platform's binary in place, the image links that binary by hand (Claude Code, OpenCode). A tool of your own runs whatever its command runs, and the file says so when that matters.
 
 `TOOL_INSTALL` runs as root while the image is built. Nothing it writes under `/home/dev` may stay there owned by root: a fresh home volume copies the image's `/home/dev` and the sessions run as another user.
+
+**The sign-in.** Qwen Code is the example and not a built-in because of it: the tool signs in inside its own interface, and there is no sign-in command for `avs login` to run, nor a page it could open through the tunnel's proxy. Whatever that interface opens, it opens from where you are. The sandbox carries the account from then on; its making is not its own.
 
 ## Adding a built-in
 
