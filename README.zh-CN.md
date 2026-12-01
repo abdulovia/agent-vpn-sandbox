@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**在 Docker 沙箱里运行 AI 编程代理——Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI，或任何其他 CLI——沙箱通往网络的唯一出口是你自己的 VPN 服务器。** 故障即断：隧道一旦掉线，沙箱就没有网络，任何流量都不会回退到你的真实 IP 地址——IP 泄漏在这里无路可走。
+**在 Docker 沙箱里运行 AI 编程代理——Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI、OpenCode，或任何其他 CLI——沙箱通往网络的唯一出口是你自己的 VPN 服务器。** 故障即断：隧道一旦掉线，沙箱就没有网络，任何流量都不会回退到你的真实 IP 地址——IP 泄漏在这里无路可走。
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -91,8 +91,9 @@ cd ~/code/my-project && avs claude  # 项目就是当前目录
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`：设备码 | bubblewrap：可用，按效果验证 |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | `~/.gemini/.env` 里的 API 密钥，或 Google 账号 | 它的可选沙箱需要自己的 Docker 或 Podman：在容器里，围栏就是容器本身 |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`：设备码 | — |
+| OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 
-任何其他 CLI 只差一个小文件：[`avs tools add`](examples/tools/opencode.sh)。内置的工具从 lockfile 安装，不运行安装脚本；[docs/tools.md](docs/tools.md) 列出各字段和每个工具的取舍。
+任何其他 CLI 只差一个小文件：[`avs tools add`](examples/tools/qwen-code.sh)。内置的工具从 lockfile 安装，不运行安装脚本；[docs/tools.md](docs/tools.md) 列出各字段和每个工具的取舍。
 
 直接运行 `avs` 时启动的工具由 `avs.env` 里的 `AVS_TOOL` 决定；未设置时是按名字排序的第一个内置工具。
 
@@ -178,6 +179,10 @@ avs status | verify | doctor | logs [--debug] | setup | upgrade | down | uninsta
 ## 替代方案
 
 [gluetun](https://github.com/passteque/gluetun) 把 VPN 客户端放进一个容器供其他容器使用；[vpnonly](https://github.com/kanishkdan/vpnonly) 在 macOS 上把选定的应用经 WireGuard 路由；[jailoc](https://github.com/seznam/jailoc) 在带有出口规则的 microVM 里运行代理；[locklane](https://github.com/leoaic0nt3nt/locklane) 是带 VPN kill switch 的 Claude Code。agent-vpn-sandbox 的不同之处在于围绕任意 CLI 的单个已验证出口来构建：防火墙规则、来自外部的出口检查，以及经由隧道自身代理的登录。
+
+## 贡献者
+
+项目由那些改动被合并进来的人共同建成，而第一位外部贡献者在发布后的第二天就来了：[@samriddhi34](https://github.com/samriddhi34) 把 OpenCode 带来作为内置工具（[#18](https://github.com/abdulovia/agent-vpn-sandbox/pull/18)）。[贡献者列表](https://github.com/abdulovia/agent-vpn-sandbox/graphs/contributors) 由 GitHub 维护，pull request 合并后你就会出现在上面。长期贡献者会被邀请成为仓库协作者，对 issue 和 pull request 拥有发言权。
 
 ## 路线图与参与
 
