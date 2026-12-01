@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A session or a sign-in started from a terminal: the launcher stopped at once with `tty[@]: unbound variable` on macOS, whose `/bin/bash` is 3.2 and treats an empty array as unset. None of the tests saw it, as they run the launcher without a terminal; the lint now refuses an array that is emptied somewhere and expanded without the guard.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added
@@ -15,4 +20,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Continuous integration: shellcheck at its strictest, the public audit, every image built, every example profile checked, and an end-to-end run against a WireGuard peer created for the test.
 - The README in English, Russian, Chinese and Spanish; the design, the threat model, profiles and tools documented.
 
+[unreleased]: https://github.com/abdulovia/agent-vpn-sandbox/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/abdulovia/agent-vpn-sandbox/releases/tag/v0.1.0
