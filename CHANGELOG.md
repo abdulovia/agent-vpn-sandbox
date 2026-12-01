@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-02
+
 ### Added
 - The resolver is the profile's to choose (#8): `dns` names the DNS-over-HTTPS server — its address, a name for TLS, a port, a path — and the rule-sets whose names get no answer at all. Without it, names are resolved at `1.1.1.1` as before. A hostname is pinned to an address when the profile is stored, as the server is, and kept as the name for TLS.
 - OpenCode as a built-in tool, brought in by @samriddhi34 in #18: from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64.
@@ -12,7 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - The example of a tool the user brings is Qwen Code: OpenCode became a built-in, and the four READMEs and `docs/tools.md` point at the new example; the translated READMEs have OpenCode's row.
 - The e2e is shorter and says where its minutes go. The interval of the tunnel's healthcheck (`AVS_HEALTH_INTERVAL`) and the age after which a tunnel without sessions is replaced (`AVS_STALE_AFTER`) can be shortened by a test; the defaults are as before, 30 s and 120 s. Seven of the e2e's ten minutes were `test/launcher.sh` waiting on them (#29).
-- In CI the e2e is two jobs in parallel, `e2e` and `e2e: launcher`, each against a peer of its own; `test/ci.sh` takes `--only` and `--skip` with the names of its stages (#29).
+- In CI the e2e is two jobs in parallel, `e2e` and `e2e: launcher`, each against a peer of its own; `test/ci.sh` takes `--only` and `--skip` with the names of its stages (#29). `test/lint.sh` runs actionlint over the workflows as well: a workflow that does not parse keeps every job of a run from starting, the lint job's own step included.
 
 ### Security
 - One home volume per tool (`avs-home-<tool>`): a session of one tool can no longer read another tool's token, configuration or history (#10). On a computer that has the shared volume of an earlier version, each tool's own volume starts as a copy of what was the tool's in it — its state and its configuration, nothing of another tool's. The old volume stays as it is, and `avs status` and `avs doctor` say so until it is removed. Anything else the shared volume held — an SSH key, a token for a registry — is not copied: put it into the home of the tool that needs it. `docker compose run <tool>` by hand names the home from now on: `AVS_HOME_VOLUME=avs-home-claude docker compose run claude`.
@@ -41,5 +43,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Continuous integration: shellcheck at its strictest, the public audit, every image built, every example profile checked, and an end-to-end run against a WireGuard peer created for the test.
 - The README in English, Russian, Chinese and Spanish; the design, the threat model, profiles and tools documented.
 
-[unreleased]: https://github.com/abdulovia/agent-vpn-sandbox/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/abdulovia/agent-vpn-sandbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/abdulovia/agent-vpn-sandbox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/abdulovia/agent-vpn-sandbox/releases/tag/v0.1.0

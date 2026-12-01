@@ -8,7 +8,7 @@
 
 [English](README.md) | [Русский](README.ru.md) | 简体中文 | [Español](README.es.md)
 
-本翻译对应 v0.1.0 版本；若 README.md 有变动，以英文版为准。
+本翻译对应 v0.2.0 版本；若 README.md 有变动，以英文版为准。
 
 ## 为什么
 

@@ -45,10 +45,13 @@ fi
 for s in $(printf '%s' "${only:-} ${skip:-}" | tr ',' ' '); do
   case " $STAGES " in *" $s "*) ;; *) echo "test/ci.sh: no stage '$s' — the stages: $STAGES" >&2; exit 2 ;; esac
 done
-# What runs: --only, or everything but --skip. CI runs the stages as two jobs.
+# What runs: --only, or everything but --skip; the names are one list of words
+# now, whatever separated them. CI runs the stages as two jobs.
+only="${only:+ ${only//,/ } }"; skip="${skip:+ ${skip//,/ } }"
 wants() { # STAGE
-  if [ -n "$only" ]; then case ",$only," in *",$1,"*) return 0 ;; *) return 1 ;; esac; fi
-  case ",$skip," in *",$1,"*) return 1 ;; esac
+  case "$only" in *" $1 "*) return 0 ;; esac
+  [ -z "$only" ] || return 1
+  case "$skip" in *" $1 "*) return 1 ;; esac
   return 0
 }
 
