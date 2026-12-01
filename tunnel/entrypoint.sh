@@ -24,6 +24,8 @@
 #
 # DNS is hijacked at the TUN and resolved over DoH through the tunnel; in
 # sing-box's current DNS format a server goes direct unless "detour" is set.
+# The resolver is the profile's to choose (dns.server, 1.1.1.1 without it),
+# and the rule-sets of dns.block are what gets no answer.
 #
 # With AVS_SOCKS=1 (the tunnel of `avs login`) a SOCKS inbound is added,
 # reachable only through the published port, for the browser step of a sign-in.
@@ -76,6 +78,17 @@ profile_problem() {
     jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0) and (.peers[0].address | type == "string" and length > 0) and (.peers[0].port | type == "number" and . > 0 and . < 65536)' \
       "$PROFILE" >/dev/null 2>&1 || echo "the endpoint of the profile needs an address, and a first peer with an address and a port"
   fi
+  # The resolver is the profile's to choose (dns): a server, a name for TLS, a
+  # port, a path, and rule-sets whose names get no answer. All optional but the
+  # server; none, and names are resolved at 1.1.1.1 as before.
+  if jq -e 'has("dns")' "$PROFILE" >/dev/null 2>&1; then
+    jq -e '.dns | type == "object" and (.server | type == "string" and length > 0)
+      and ((.name // "") | type == "string")
+      and ((.port // 443) | type == "number" and . > 0 and . < 65536)
+      and ((.path // "/") | type == "string" and startswith("/"))
+      and ((.block // []) | type == "array" and all(.[]; type == "string" and test("^https?://")))' \
+      "$PROFILE" >/dev/null 2>&1 || echo "the dns of the profile needs a server; a name that is a string, a port, a path that starts with a slash, and block, a list of URLs"
+  fi
 }
 
 # The config: the outbound or the endpoint under the one tag everything refers
@@ -85,7 +98,21 @@ profile_problem() {
 # address and then have nowhere to send it, and the application would wait for
 # a timeout instead of falling back to IPv4 at once.
 render() { # FILE
-  local outbounds endpoints tun_address
+  local outbounds endpoints tun_address dns_server dns_rules rule_sets
+  # The resolver over DoH through the tunnel: the profile's dns (validated
+  # above), 1.1.1.1 without it. What the rule-sets of dns.block list gets no
+  # answer at all; they are fetched through the exit, as everything is.
+  dns_server="$(jq -c '.dns // {} | { type: "https", tag: "doh", server: (.server // "1.1.1.1"), detour: "exit" }
+    + (if .port then { server_port: .port } else {} end)
+    + (if .path then { path: .path } else {} end)
+    + (if .name then { tls: { server_name: .name } } else {} end)' "$PROFILE")"
+  if [ "$(jq -r '(.dns.block // []) | length' "$PROFILE")" -gt 0 ]; then
+    dns_rules="$(jq -c '{ rule_set: [ .dns.block | to_entries[] | "blocked" + (.key | tostring) ], action: "predefined", rcode: "NXDOMAIN" } | [ . ]' "$PROFILE")"
+    rule_sets="$(jq -c '[ .dns.block | to_entries[] | { type: "remote", tag: ("blocked" + (.key | tostring)), url: .value, download_detour: "exit" } ]' "$PROFILE")"
+  else
+    dns_rules='[]'
+    rule_sets='[]'
+  fi
   if [ -n "$(jq -r '.exit.ipv6 // ""' "$PROFILE")" ]; then
     tun_address='[ "172.19.0.1/30", "fdfe:dcba:9876::1/126" ]'
   else
@@ -105,8 +132,9 @@ render() { # FILE
   "log": { "level": "$LOG_LEVEL", "timestamp": true },
   "dns": {
     "servers": [
-      { "type": "https", "tag": "doh", "server": "1.1.1.1", "detour": "exit" }
-    ]
+      $dns_server
+    ],
+    "rules": $dns_rules
   },
   "inbounds": [
     $socks_inbound
@@ -121,6 +149,7 @@ render() { # FILE
   "outbounds": $outbounds,
   "endpoints": $endpoints,
   "route": {
+    "rule_set": $rule_sets,
     "rules": [
       { "action": "sniff" },
       { "protocol": "dns", "action": "hijack-dns" },

@@ -1,0 +1,15 @@
+{
+  "exit": { "ipv4": "203.0.113.10" },
+  "outbound": {
+    "type": "trojan",
+    "server": "203.0.113.10",
+    "server_port": 443,
+    "password": "<the server's password>",
+    "tls": { "enabled": true, "server_name": "vpn.example.com" }
+  },
+  "dns": {
+    "server": "9.9.9.9",
+    "name": "dns.quad9.net",
+    "block": [ "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs" ]
+  }
+}

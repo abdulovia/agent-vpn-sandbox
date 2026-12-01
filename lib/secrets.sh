@@ -98,6 +98,15 @@ profile_validate() { # FILE
     jq -e '.endpoint | (.address | type == "array" and length > 0) and (.peers | type == "array" and length > 0) and (.peers[0].address | type == "string" and length > 0) and (.peers[0].port | type == "number" and . > 0 and . < 65536)' "$f" >/dev/null 2>&1 \
       || { echo "the endpoint needs an address, and a first peer with an address and a port"; return 1; }
   fi
+  # The resolver the profile chooses: validated as the tunnel validates it.
+  if [ "$(jq -r 'has("dns")' "$f")" = true ]; then
+    jq -e '.dns | type == "object" and (.server | type == "string" and length > 0)
+      and ((.name // "") | type == "string")
+      and ((.port // 443) | type == "number" and . > 0 and . < 65536)
+      and ((.path // "/") | type == "string" and startswith("/"))
+      and ((.block // []) | type == "array" and all(.[]; type == "string" and test("^https?://")))' "$f" >/dev/null 2>&1 \
+      || { echo "the dns of the profile needs a server; a name that is a string, a port, a path that starts with a slash, and block, a list of URLs"; return 1; }
+  fi
   return 0
 }
 
@@ -115,8 +124,13 @@ resolve_v4() { # HOST
 # A profile with its server pinned to an address. Inside the tunnel a name
 # could not be looked up without the tunnel already being up, so a name is
 # resolved once, here, and replaced. Where the protocol needs a server name
-# for TLS and the profile gives none, the name is kept for that.
+# for TLS and the profile gives none, the name is kept for that. The resolver
+# (dns.server) is pinned the same way.
 profile_pin() { # FILE — the pinned profile on stdout
+  pin_exit "$1" | pin_dns "$1"
+}
+
+pin_exit() { # FILE — the exit's server pinned to an address, on stdout
   local f="$1" host ip
   if [ "$(jq -r 'has("endpoint")' "$f")" = true ]; then
     host="$(jq -r '.endpoint.peers[0].address' "$f")"
@@ -128,6 +142,20 @@ profile_pin() { # FILE — the pinned profile on stdout
     ip="$(resolve_v4 "$host")"
     jq --arg ip "$ip" --arg name "$host" \
       '.outbound.server = $ip | if (.outbound.tls.enabled // false) and ((.outbound.tls.server_name // "") == "") then .outbound.tls.server_name = $name else . end' "$f"
+  fi
+}
+
+# The resolver's name, pinned as the exit's: resolved once, here, and kept as
+# the name for TLS when the profile gives none. The dns of the file is what
+# comes through the pipe: pin_exit leaves it as it is.
+pin_dns() { # FILE — the profile on stdin, the pinned profile on stdout
+  local h ip
+  h="$(jq -r '.dns.server // ""' "$1")"
+  if [ -n "$h" ] && ! printf '%s' "$h" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' && ! printf '%s' "$h" | grep -q ':'; then
+    ip="$(resolve_v4 "$h")"
+    jq --arg ip "$ip" --arg name "$h" '.dns.server = $ip | if (.dns.name // "") == "" then .dns.name = $name else . end'
+  else
+    cat
   fi
 }
 
