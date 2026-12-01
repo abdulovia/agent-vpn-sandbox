@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Run AI coding agents — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, or any other CLI — in a Docker sandbox whose only way out is your own VPN server.** Fail-closed: if the tunnel is down, the sandbox has no network, and nothing falls back to your real IP address — an IP leak has no path here.
+**Run AI coding agents — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, or any other CLI — in a Docker sandbox whose only way out is your own VPN server.** Fail-closed: if the tunnel is down, the sandbox has no network, and nothing falls back to your real IP address — an IP leak has no path here.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -91,7 +91,7 @@ For every other protocol the second part is `"outbound"` with a sing-box outboun
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: a device code | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 
-Any other CLI is one small file away: [`avs tools add`](examples/tools/opencode.sh). The built-in ones are installed from lockfiles without install scripts; [docs/tools.md](docs/tools.md) lists the fields and the trade-offs of each.
+Any other CLI is one small file away: [`avs tools add`](examples/tools/qwen-code.sh). The built-in ones are installed from lockfiles without install scripts; [docs/tools.md](docs/tools.md) lists the fields and the trade-offs of each.
 
 The tool a bare `avs` starts is `AVS_TOOL` in `avs.env`, else the first built-in by name.
 
@@ -177,6 +177,10 @@ That is between you and them; read their terms. This project changes nothing abo
 ## Alternatives
 
 [gluetun](https://github.com/passteque/gluetun) puts a VPN client in a container for other containers to use; [vpnonly](https://github.com/kanishkdan/vpnonly) routes chosen apps through WireGuard on macOS; [jailoc](https://github.com/seznam/jailoc) runs agents in microVMs with egress rules; [locklane](https://github.com/leoaic0nt3nt/locklane) is Claude Code with a VPN kill switch. agent-vpn-sandbox differs in being built around one verified exit for any CLI: the firewall rule, the exit check from the outside, and the sign-in through the tunnel's own proxy.
+
+## Contributors
+
+The project is built by the people whose changes are in it, and the first from outside came the day after the release: [@samriddhi34](https://github.com/samriddhi34) brought OpenCode in as a built-in ([#18](https://github.com/abdulovia/agent-vpn-sandbox/pull/18)). The [contributors' list](https://github.com/abdulovia/agent-vpn-sandbox/graphs/contributors) is kept by GitHub; a merged pull request puts you on it. Regulars are invited in as collaborators, with a say over issues and pull requests.
 
 ## Roadmap and contributing
 
