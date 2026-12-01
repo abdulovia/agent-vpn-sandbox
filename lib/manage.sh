@@ -196,7 +196,8 @@ cmd_config() { # TOOL show | edit | path
         || echo "(the file does not exist yet: it appears on the first run)" ;;
     edit)
       umask 077
-      f="$(mktemp "${TMPDIR%/}/avs-config.XXXXXX")"
+      private_dir >/dev/null
+      f="$TMPDIR_KIT/config"
       docker run --rm --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint cat "$img" "$TOOL_CONFIG" > "$f" 2>/dev/null || true
       "${EDITOR:-vi}" "$f" || rc=$?
       if [ "$rc" -ne 0 ]; then rm -f "$f"; die "the editor exited with $rc; the configuration is not changed."; fi

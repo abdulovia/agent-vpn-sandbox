@@ -5,7 +5,7 @@
 # into a volume that is mounted over it for every session of the project.
 
 project_volume() { # PATH — the volume's name for a project directory
-  printf '%s' "$PWD/$1" | shasum -a 256 | awk -v p="$PROJECT" '{printf "%s-vol-%s\n", p, substr($1, 1, 16)}'
+  printf '%s' "$PWD/$1" | $SHA256 | awk -v p="$PROJECT" '{printf "%s-vol-%s\n", p, substr($1, 1, 16)}'
 }
 
 # Prints "NAME TARGET" for every volume of this project.

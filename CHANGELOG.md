@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - OpenCode as a built-in tool, brought in by @samriddhi34 in #18: from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64.
+- A test that starts the launcher from a terminal, as a person does — every other test runs it without one — and tests of a link to the launcher, of `install.sh` beside such a link, and of what a refused `profile set` leaves in the temporary directory (#27).
 
 ### Changed
 - The example of a tool the user brings is Qwen Code: OpenCode became a built-in, and the four READMEs and `docs/tools.md` point at the new example; the translated READMEs have OpenCode's row.
@@ -15,6 +16,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - A tool the user brings is built on its first run, as the docs say, and `avs upgrade` rebuilds: compose asks for the exit's address and the profile's file even to build, and both built before the profile was loaded. The tests export those values to the launcher, which is why none of them saw it; the test of the first run withholds them now.
 - A tool's own arguments reach it: `avs codex --version`, `avs claude --resume` and any other first argument stopped at the image's entrypoint, because a command given to `docker compose run` replaces the image's `CMD`, where the tool's name was. The launcher names the tool itself.
 - `avs exec <tool> "…"` runs: it stopped with `TOOL_EXEC: unbound variable`, as the tool's definition was never loaded before its command was built. Both were found by the test of a tool the user brings, which runs the launcher as a person does, without the variables the other tests export for it.
+- A link to the launcher in a bin directory runs, and `install.sh` refuses to write its shim over one (#26). The checkout was looked for beside the link, not beside the launcher; and a shim written through the link replaced the launcher itself with two lines.
+- `AVS_ALLOW_VPN=1` is honoured by `avs verify`: it read a variable of another name, so the documented override did nothing.
+- The exit profile, an import and a tool's configuration in transit live in the launcher's private directory, which the exit trap removes whatever happens. They were single files in the temporary directory, which nothing removed when the command was interrupted or refused — the profile, with the server's credentials, among them.
+- A host without `shasum` names the tool images by their real fingerprint. The tags of the tools were computed through `shasum` alone and came out empty there, so a changed lockfile could reuse an old image.
+- `entrypoint.sh --check` removes the copy of the profile it made: a second exit trap had dropped it from the cleanup.
 
 ## [0.1.0] — 2026-11-30
 

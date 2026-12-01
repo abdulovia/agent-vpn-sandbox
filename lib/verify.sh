@@ -11,7 +11,7 @@ cmd_verify() { # [TOOL]
   # With the host itself leaving through the exit, the exit check cannot tell
   # the sandbox's tunnel from the host's own full tunnel: the report would be
   # green and mean nothing.
-  if host_leaves_through_exit && [ "${ALLOW_VPN:-0}" != 1 ]; then
+  if host_leaves_through_exit && [ "${AVS_ALLOW_VPN:-0}" != 1 ]; then
     die "verify: the host itself leaves through the exit address (a VPN to the same server is on), so the exit check proves nothing. Turn the VPN off, or set AVS_ALLOW_VPN=1."
   fi
   reap_stale

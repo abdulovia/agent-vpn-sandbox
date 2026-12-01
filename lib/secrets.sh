@@ -33,7 +33,7 @@ clipboard_clear() {
 
 secret_export() { # stdin: the secret; stdout: the encrypted blob
   local p1 p2
-  [ -n "$TMPDIR_KIT" ] || { umask 077; TMPDIR_KIT="$(mktemp -d "${TMPDIR%/}/avs.XXXXXX")"; }
+  private_dir >/dev/null
   passphrase p1 "Passphrase to carry it over"
   passphrase p2 "Once more"
   if [ -z "$p1" ] || [ "$p1" != "$p2" ]; then die "the passphrases are empty or differ."; fi
@@ -45,7 +45,7 @@ secret_export() { # stdin: the secret; stdout: the encrypted blob
 
 secret_import() { # stdin: the encrypted blob; stdout: the secret
   local p rc=0
-  [ -n "$TMPDIR_KIT" ] || { umask 077; TMPDIR_KIT="$(mktemp -d "${TMPDIR%/}/avs.XXXXXX")"; }
+  private_dir >/dev/null
   cat > "$TMPDIR_KIT/enc"
   passphrase p "Passphrase to carry it over"
   printf '%s' "$p" > "$TMPDIR_KIT/pass"
@@ -163,7 +163,9 @@ cmd_profile() {
   case "${1:-}" in
     set)
       umask 077
-      local f; f="$(mktemp "${TMPDIR%/}/avs-profile.XXXXXX")"
+      # In this shell, not in a substitution: the exit trap reads TMPDIR_KIT here.
+      private_dir >/dev/null
+      local f="$TMPDIR_KIT/profile"
       cat > "$f"
       [ "$PROFILE_STORE" = env ] && die "AVS_PROFILE_JSON is set: the profile is that file; put the JSON there instead."
       profile_store "$f"
@@ -174,7 +176,8 @@ cmd_profile() {
       ;;
     import)
       umask 077
-      local f; f="$(mktemp "${TMPDIR%/}/avs-import.XXXXXX")"
+      private_dir >/dev/null
+      local f="$TMPDIR_KIT/import"
       secret_import > "$f"
       profile_store "$f"
       clipboard_clear

@@ -39,7 +39,7 @@ cleanup() {
   for p in ${launchers[@]+"${launchers[@]}"}; do kill "$p" 2>/dev/null; done
   ids=$(oneoffs); [ -n "$ids" ] && docker rm -f $ids >/dev/null 2>&1
   docker rm -f "$TUNNEL" >/dev/null 2>&1
-  rm -rf "$RUNDIR" "$dir/profile-modified.json"
+  rm -rf "$RUNDIR" "$dir/profile-modified.json" "$dir/link-bin" "$dir/prefix"
   return 0
 }
 trap cleanup EXIT
@@ -68,6 +68,35 @@ out=$(cd "$WS/a:b" && "$CS" run "$TOOL" --version 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "colon"; then ok "refused with a message, nothing started"; else bad "expected a refusal, got exit $rc: $(printf '%s' "$out" | tail -n 1)"; fi
 rm -rf "$WS/a:b"
 
+log "a link to the launcher, and install.sh beside it"
+bin="$dir/link-bin"; prefix="$dir/prefix"; mkdir -p "$bin" "$prefix/bin"
+ln -sfn "$AVS_ROOT/agent-vpn-sandbox" "$bin/avs"
+out="$("$bin/avs" tools list 2>&1 </dev/null)"; rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '^codex '; then ok "the launcher runs through a link, and finds its own lib/"
+else bad "through a link (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+before="$($SHA256 "$AVS_ROOT/agent-vpn-sandbox")"
+ln -sfn "$AVS_ROOT/agent-vpn-sandbox" "$prefix/bin/avs"
+out="$(cd "$AVS_ROOT" && PREFIX="$prefix" ./install.sh 2>&1 </dev/null)"; rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "is a link" && [ "$($SHA256 "$AVS_ROOT/agent-vpn-sandbox")" = "$before" ]; then
+  ok "install.sh refuses to write a shim over a link: the launcher is intact"
+else bad "install.sh over a link (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+rm -f "$prefix/bin/avs"
+out="$(cd "$AVS_ROOT" && PREFIX="$prefix" ./install.sh 2>&1 </dev/null)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$("$prefix/bin/avs" tools list 2>&1 </dev/null | head -n 1 | cut -c1-5)" = "TOOL " ]; then
+  ok "with the link gone, the shims are installed, and the shim runs"
+else bad "install.sh without the link (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+rm -rf "$bin" "$prefix"
+
+log "a refused 'profile set' leaves nothing behind"
+# What the temporary directory holds of the launcher's before and after: a
+# private directory (avs.XXXXXX) or a file of the profile, of an import, of a configuration.
+leftovers() { find "${TMPDIR%/}" -maxdepth 1 \( -name 'avs.??????' -o -name 'avs-profile.??????' -o -name 'avs-import.??????' -o -name 'avs-config.??????' \) 2>/dev/null | wc -l | tr -d ' '; }
+n="$(leftovers)"
+out="$(AVS_PROFILE_JSON="$AVS_PROFILE_FILE" "$CS" profile set < "$AVS_ROOT/examples/profiles/trojan.json" 2>&1)"; rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "AVS_PROFILE_JSON is set" && [ "$(leftovers)" = "$n" ]; then
+  ok "refused, and no copy of the profile stays in the temporary directory"
+else bad "profile set (exit $rc): $(printf '%s' "$out" | tail -n 1); leftovers before $n, after $(leftovers)"; fi
+
 log "the session: limits, read-only root, git identity, the project directory"
 name="$(git config --global user.name)"; email="$(git config --global user.email)"
 rm -f "$WS/from-the-session.txt"
@@ -88,6 +117,25 @@ elif printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the ag
 else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
 if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing is left after the session"; else bad "something is left after the session"; fi
 rm -f "$WS/from-the-session.txt"
+
+log "a session from a terminal"
+# A terminal without a person: `script` gives the command a pty and passes the
+# exit status through. BSD script (a Mac) takes the command as its arguments,
+# util-linux's takes one string for -c (no argument may hold a space, then).
+with_a_terminal() { # COMMAND...
+  if [ "$(uname -s)" = Darwin ]; then script -q /dev/null "$@" </dev/null; else script -qec "$*" /dev/null </dev/null; fi
+}
+if command -v script >/dev/null 2>&1; then
+  out="$(cd "$WS" && "$CS" shell "$TOOL" -c tty 2>&1 </dev/null | tr -d '\r')"; rc=$?
+  # `tty` exits with 1 when there is none: the output is what is checked.
+  if printf '%s' "$out" | grep -qx 'not a tty'; then ok "without a terminal, the session has none"
+  else bad "a session without a terminal (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+  out="$(cd "$WS" && with_a_terminal "$CS" shell "$TOOL" -c tty 2>&1 | tr -d '\r')"; rc=$?
+  if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '/dev/pts/'; then ok "from a terminal, the session gets one (/dev/pts/N), with the watcher beside it"
+  else bad "a session from a terminal (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
+else
+  echo "  skip  no 'script' here: the session from a terminal is not run"
+fi
 
 log "the tunnel is never recreated under a running session"
 A=$(start_session 'sleep 420') || bad "could not start session A"
@@ -120,7 +168,7 @@ if wait_for 90 'test -z "$(tid)"'; then ok "the tunnel went away with its last s
 ( export AVS_PROFILE_JSON="$mod"; "$CS" shell "$TOOL" -c 'sleep 20' </dev/null >/dev/null 2>&1 ) &
 pidmod=$!; launchers+=("$pidmod")
 healthy || bad "the tunnel with the changed profile did not become healthy"
-want="$(shasum -a 256 "$mod" | awk '{print $1}')"
+want="$($SHA256 "$mod" | awk '{print $1}')"
 if [ "$(label avs.profile-sha)" = "$want" ]; then ok "with no session left, the changed profile is served by a new tunnel"; else bad "the changed profile was not applied once no session was left"; fi
 wait "$pidmod" 2>/dev/null
 rm -f "$mod"
