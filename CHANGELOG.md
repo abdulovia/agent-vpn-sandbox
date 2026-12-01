@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- OpenCode as a built-in tool, brought in by @samriddhi34 in #18: from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64.
+
+### Changed
+- The example of a tool the user brings is Qwen Code: OpenCode became a built-in, and the four READMEs and `docs/tools.md` point at the new example; the translated READMEs have OpenCode's row.
+
 ### Fixed
 - A session or a sign-in started from a terminal: the launcher stopped at once with `tty[@]: unbound variable` on macOS, whose `/bin/bash` is 3.2 and treats an empty array as unset. None of the tests saw it, as they run the launcher without a terminal; the lint now refuses an array that is emptied somewhere and expanded without the guard.
 

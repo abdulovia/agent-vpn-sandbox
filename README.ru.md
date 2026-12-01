@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
+**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -91,8 +91,9 @@ cd ~/code/my-project && avs claude  # проект — это текущий к�
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`: код устройства | bubblewrap: работает, проверено по эффектам |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | API-ключ в `~/.gemini/.env` или аккаунт Google | её собственная песочница требует Docker или Podman: внутри забором служит контейнер |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: код устройства | — |
+| OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 
-Любой другой CLI — один небольшой файл: [`avs tools add`](examples/tools/opencode.sh). Встроенные ставятся из lockfile без install-скриптов; поля и компромиссы каждого — в [docs/tools.md](docs/tools.md).
+Любой другой CLI — один небольшой файл: [`avs tools add`](examples/tools/qwen-code.sh). Встроенные ставятся из lockfile без install-скриптов; поля и компромиссы каждого — в [docs/tools.md](docs/tools.md).
 
 Инструмент, который запускает голая команда `avs`, задаёт `AVS_TOOL` в `avs.env`; иначе — первый встроенный по алфавиту.
 
@@ -178,6 +179,10 @@ avs status | verify | doctor | logs [--debug] | setup | upgrade | down | uninsta
 ## Альтернативы
 
 [gluetun](https://github.com/passteque/gluetun) ставит VPN-клиент в контейнер для остальных контейнеров; [vpnonly](https://github.com/kanishkdan/vpnonly) направляет выбранные приложения через WireGuard на macOS; [jailoc](https://github.com/seznam/jailoc) запускает агентов в микро-ВМ с правилами выхода; [locklane](https://github.com/leoaic0nt3nt/locklane) — Claude Code с VPN kill switch. agent-vpn-sandbox отличается тем, что построен вокруг одного проверяемого выхода для любого CLI: правило firewall, проверка выхода извне и вход через прокси самого туннеля.
+
+## Участники
+
+Проект делают люди, чьи изменения в нём появились, и первым со стороны стал вклад от [@samriddhi34](https://github.com/samriddhi34): OpenCode как встроенный инструмент ([#18](https://github.com/abdulovia/agent-vpn-sandbox/pull/18)), на следующий день после релиза. [Список участников](https://github.com/abdulovia/agent-vpn-sandbox/graphs/contributors) ведёт GitHub; слитый pull request ставит вас в него. Постоянным участникам предлагают стать соавторами репозитория — с правом слова в задачах и pull request'ах.
 
 ## Дорожная карта и участие
 

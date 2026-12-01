@@ -148,7 +148,7 @@ cmd_tools() { # [list | info TOOL | add FILE | remove TOOL]
       esac ;;
     add)
       src="${2:-}"
-      [ -r "$src" ] || die "usage: avs tools add path/to/the-tool.sh (an example: examples/tools/opencode.sh)"
+      [ -r "$src" ] || die "usage: avs tools add path/to/the-tool.sh (an example: examples/tools/qwen-code.sh)"
       id="$(basename "$src" .sh)"
       case "$id" in ''|*[!a-z0-9-]*) die "the file's name is the tool's id: lowercase letters, digits and hyphens." ;; esac
       [ -f "$ROOT/tools/$id/tool.sh" ] && die "$id is built in already."
