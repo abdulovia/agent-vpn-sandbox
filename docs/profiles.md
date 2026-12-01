@@ -1,6 +1,6 @@
 # Exit servers: the profile
 
-The profile is a small JSON document with two parts: the address the outside world must see, and the sing-box outbound — or, for WireGuard, endpoint — that reaches the server.
+The profile is a small JSON document with two parts: the address the outside world must see, and the sing-box outbound — or, for WireGuard, endpoint — that reaches the server. A third is optional: [the resolver](#the-resolver).
 
 ```json
 {
@@ -67,7 +67,9 @@ Not accepted: `direct`, `block`, `dns` (nothing leaves), `selector` and `urltest
 
 ## Hostnames are pinned to addresses
 
-`outbound.server` and the endpoint's peer `address` may be hostnames. When the profile is stored, `avs profile set` resolves the name once, on the host, and replaces it with the first IPv4 address it found. Inside the tunnel the name could not be resolved without the tunnel already being up, and resolving it directly would be a lookup from the real address.
+`outbound.server` and the endpoint's peer `address` may be hostnames. When the profile is stored, `avs profile set` resolves the name once, on the host, and replaces it with the first IPv4 address it found. Inside the tunnel the name could not be resolved without the tunnel already being up, and resolving it directly would be a lookup from the real address. The resolver's name is pinned the same way.
+
+A file the launcher reads through `AVS_PROFILE_JSON` is taken as it is: give addresses there, not names — inside the tunnel nothing can resolve a name before the tunnel is up.
 
 Where the protocol needs a server name for TLS and the profile gives none (`tls.server_name` empty or absent with `tls.enabled`), the original name is kept there, so the certificate still matches.
 
