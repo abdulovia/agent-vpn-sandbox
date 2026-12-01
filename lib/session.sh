@@ -9,6 +9,7 @@ start_environment() { # TOOL
   case "$PWD" in *:*) die "the project path contains a colon, which compose run cannot mount: $PWD" ;; esac
   docker_ok
   ensure_images "$1"
+  adopt_old_home "$1"
   reap_stale
   tunnel_up
   check_egress "$1"
@@ -58,6 +59,7 @@ cmd_exec() { # TOOL PROMPT [ARGS...]
 cmd_shell() {
   local tool="$1"; shift
   local rc=0
+  tool_load "$tool"   # its own home volume, among the rest
   start_environment "$tool"
   if [ ${#tty[@]} -eq 0 ]; then watch_tunnel & WATCHER=$!; fi
   if [ "$#" -eq 0 ]; then session "$tool" bash -l || rc=$?; else session "$tool" bash "$@" || rc=$?; fi

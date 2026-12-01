@@ -105,6 +105,7 @@ out=$(cd "$WS" && "$CS" shell "$TOOL" -c '
   echo "pids $(cat /sys/fs/cgroup/pids.max) memory $(cat /sys/fs/cgroup/memory.max)"
   echo "project $(pwd)"
   echo written > from-the-session.txt
+  echo x > "$HOME/.avs-from-codex"   # for the check of a home volume per tool
   cd /tmp && rm -rf r && git init -q r && cd r && git commit -q --allow-empty -m x && git log -1 --format="commit by %an <%ae>"
 ' 2>&1 </dev/null)
 printf '%s\n' "$out" | grep -q "rootfs readonly"              && ok "the root filesystem is read-only"             || bad "the root filesystem is writable"
@@ -182,12 +183,22 @@ cat > "$WS/toy.sh" <<'EOF'
 TOOL_NAME="Toy"
 TOOL_BIN="toy"
 TOOL_EXEC="toy"
+TOOL_STATE="/home/dev/.toy"
 TOOL_INSTALL="printf '#!/bin/sh\necho toy 1.0\n' > /usr/local/bin/toy && chmod 0755 /usr/local/bin/toy"
 EOF
+# The shared home volume of an earlier version, with the toy's state in it: a
+# runner has none, so the test makes one. Where there is one, it is the user's,
+# and it is not touched.
+old_home_ours=0
+if ! docker volume inspect "$PROJECT-home" >/dev/null 2>&1; then
+  docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PROJECT-home:/home/dev" --entrypoint sh "avs/base:$BASE_TAG" \
+    -c 'mkdir -p /home/dev/.toy && echo t > /home/dev/.toy/token' && old_home_ours=1
+fi
 "$CS" tools add "$WS/toy.sh" >/dev/null 2>&1
 for img in $(docker images --format '{{.Repository}}:{{.Tag}}' avs/toy); do docker rmi -f "$img" >/dev/null 2>&1; done
-out=$(cd "$WS" && as_a_person "$CS" shell toy -c toy 2>&1 </dev/null); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "built on its first run, and the tool answers in its image"
+out=$(cd "$WS" && as_a_person "$CS" shell toy -c 'toy && [ ! -e "$HOME/.avs-from-codex" ] && echo "a home of its own"' 2>&1 </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0' && printf '%s' "$out" | grep -qx 'a home of its own'; then
+  ok "built on its first run, the tool answers in its image, and its home volume is not $TOOL's"
 else bad "the first run of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
 out=$(cd "$WS" && as_a_person "$CS" exec toy "built" 2>&1 </dev/null); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the unattended form names the tool: avs exec runs"
@@ -195,7 +206,16 @@ else bad "avs exec of a tool the user brings (exit $rc): $(printf '%s' "$out" | 
 out=$(cd "$WS" && as_a_person "$CS" run toy --version 2>&1 </dev/null); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the tool's own arguments reach it"
 else bad "the arguments of a tool (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
+if [ "$old_home_ours" = 1 ]; then
+  img="avs/toy:$(tool_tag toy)"
+  if [ "$(docker run --rm --network none -v "avs-home-toy:/home/dev:ro" --entrypoint sh "$img" -c 'cat /home/dev/.toy/token' 2>/dev/null)" = t ] \
+     && [ "$(docker run --rm --network none -v "$PROJECT-home:/home/dev:ro" --entrypoint sh "avs/base:$BASE_TAG" -c 'cat /home/dev/.toy/token' 2>/dev/null)" = t ]; then
+    ok "the tool's own home starts as a copy of its state in the shared home of an earlier version, which stays as it was"
+  else bad "the state of the tool was not copied from the shared home volume, or that one was changed"; fi
+  docker volume rm "$PROJECT-home" >/dev/null 2>&1
+fi
 "$CS" tools remove toy >/dev/null 2>&1
+docker volume rm avs-home-toy >/dev/null 2>&1
 rm -f "$WS/toy.sh"
 
 log "what a crash leaves behind"
@@ -216,7 +236,7 @@ kill "$pB" 2>/dev/null
 ids=$(oneoffs); [ -n "$ids" ] && docker rm -f $ids >/dev/null 2>&1
 wait "$pB" 2>/dev/null
 
-C=$(start_session 'sleep 300'); pid=${launchers[${#launchers[@]}-1]}
+C=$(start_session 'rm -f "$HOME/.avs-from-codex"; sleep 300'); pid=${launchers[${#launchers[@]}-1]}
 healthy || bad "no healthy tunnel (killed launcher case)"
 idC=$(tid)
 kill -9 "$pid" 2>/dev/null

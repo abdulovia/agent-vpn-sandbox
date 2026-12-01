@@ -7,6 +7,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 trap sb_teardown EXIT
 
 tool="${1:-codex}"
+export AVS_HOME_VOLUME="avs-home-$tool"
 ws="$AVS_ROOT/test/scratch/tool-$tool"
 rm -rf "$ws"; mkdir -p "$ws"
 

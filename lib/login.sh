@@ -93,6 +93,7 @@ cmd_login() { # TOOL
   [ -n "${TOOL_LOGIN:-}" ] || die "$TOOL_NAME does not say how it signs in."
   docker_ok
   ensure_images "$tool"
+  adopt_old_home "$tool"
   reap_stale
   load_profile
   if [ "$(live_sessions)" -ne 0 ]; then die "the sign-in recreates the tunnel with a proxy on the loopback: end the sessions first."; fi

@@ -20,7 +20,7 @@ Una VPN encendida en todo el ordenador es un ajuste que se apaga, o que filtra m
 - **Verificado desde fuera.** Cada 30 segundos, y otra vez antes de arrancar cualquier herramienta, se pregunta a servicios de eco qué dirección ven. Dos deben nombrar la dirección de tu servidor y ninguno otra; de lo contrario el sandbox se queda sin red. La comprobación nunca imprime la dirección equivocada: esa podría ser la tuya.
 - **El DNS va por el mismo camino.** Cada paquete al puerto 53 se captura y se resuelve por DoH a través del túnel. Ningún resolvedor del anfitrión: sin fugas de DNS.
 - **El propio sandbox del agente sigue funcionando.** Codex CLI y Claude Code aíslan sus comandos con bubblewrap; el perfil seccomp del contenedor permite los espacios de nombres de usuario que eso necesita. Obtienes ambas vallas.
-- **Nada más del ordenador.** Sin capacidades, sistema de archivos raíz de solo lectura, techo de procesos y memoria, el proyecto montado en su propia ruta y un volumen home para las herramientas. Ni socket de Docker, ni llavero, ni otros directorios.
+- **Nada más del ordenador.** Sin capacidades, sistema de archivos raíz de solo lectura, techo de procesos y memoria, el proyecto montado en su propia ruta y un volumen home propio de cada herramienta. Ni socket de Docker, ni llavero, ni otros directorios.
 
 ## Cómo funciona
 
@@ -168,7 +168,7 @@ Si te da una configuración que sing-box entiende y una dirección fija que cono
 Para Codex CLI y Claude Code, sí: ambos usan bubblewrap, y el perfil seccomp permite lo que necesita. El sandbox opcional de Gemini CLI necesita Docker o Podman propios, cosa que un contenedor no puede tener; dentro de agent-vpn-sandbox la valla es el contenedor.
 
 **¿Qué de mi ordenador puede alcanzar el agente?**
-El directorio del proyecto, montado en la misma ruta que tiene en el anfitrión, y el volumen home con el estado de las herramientas. Nada más: ningún otro directorio, ningún socket de Docker, ningún llavero. Los permisos propios del agente se aplican además de esto.
+El directorio del proyecto, montado en la misma ruta que tiene en el anfitrión, y el volumen home propio de la herramienta con su estado. Nada más: ningún otro directorio, ningún socket de Docker, ningún llavero. Los permisos propios del agente se aplican además de esto.
 
 **¿Funciona con la extensión de agente de un IDE?**
 No en esta versión: la extensión se ejecuta fuera del sandbox. El CLI dentro de él es la forma admitida; [la hoja de ruta](https://github.com/abdulovia/agent-vpn-sandbox/milestones) sigue el resto.

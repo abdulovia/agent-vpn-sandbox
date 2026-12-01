@@ -56,7 +56,7 @@ echo "== compose"
   # shellcheck source=lib/tools.sh
   . lib/tools.sh
   for t in $(tool_ids); do export_tags "$t"; done
-  export AVS_EXPECT_V4=203.0.113.1 AVS_PROJECT="$ROOT/test/scratch" AVS_PROFILE_FILE=/dev/null AVS_PROFILE_SHA=s
+  export AVS_EXPECT_V4=203.0.113.1 AVS_PROJECT="$ROOT/test/scratch" AVS_PROFILE_FILE=/dev/null AVS_PROFILE_SHA=s AVS_HOME_VOLUME=avs-home-codex
   docker compose config --quiet
 ) || rc=1
 

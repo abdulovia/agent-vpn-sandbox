@@ -82,6 +82,9 @@ else
   _p="$(jq -r '.outbound.server_port // 443' "$AVS_PROFILE_FILE")" || _p=443
   export AVS_EXIT_HOST="$_h" AVS_EXIT_PORT="$_p"
 fi
+# What compose mounts at /home/dev: the tool's own home volume. Most tests run
+# codex; test/tool.sh names the one it is given.
+export AVS_HOME_VOLUME="avs-home-codex"
 # One URL that answers the exit address, for the probes of the tests.
 export AVS_PROBE_URL="${AVS_ECHO_V4:-}"
 AVS_PROBE_URL="${AVS_PROBE_URL%% *}"

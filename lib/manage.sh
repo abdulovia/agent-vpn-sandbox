@@ -7,9 +7,10 @@ last_exit_check() {
 
 signed_in() { # TOOL — yes | no | unknown
   tool_load "$1"
-  docker volume inspect "$HOME_VOLUME" >/dev/null 2>&1 || { echo unknown; return 0; }
   [ -n "${TOOL_SIGNED_IN:-}" ] || { echo unknown; return 0; }
   docker image inspect "$(tool_image "$1")" >/dev/null 2>&1 || { echo unknown; return 0; }
+  adopt_old_home "$1"
+  docker volume inspect "$HOME_VOLUME" >/dev/null 2>&1 || { echo unknown; return 0; }
   if [ "$(docker run --rm --network none -v "$HOME_VOLUME:/home/dev" --user "$(id -u):$(id -g)" --entrypoint sh \
       "$(tool_image "$1")" -c "$TOOL_SIGNED_IN && echo yes" 2>/dev/null)" = yes ]; then
     echo yes
@@ -56,6 +57,7 @@ cmd_status() { # [TOOL]
     no)     echo "Account:      not signed in to $TOOL_NAME — 'avs login $tool'" ;;
     unknown) echo "Account:      unknown — the sandbox has not been created yet, or the tool does not say" ;;
   esac
+  old_home_note | sed 's/^/Note:         /'
   if host_leaves_through_exit; then
     echo "Host:         leaves through the exit address itself (a VPN to the same server is on): verify proves nothing with it"
   fi
@@ -105,6 +107,7 @@ cmd_doctor() { # [TOOL]
   fi
   n="$(find "${TMPDIR%/}" -maxdepth 1 -name 'avs.*' -type d -mmin +60 2>/dev/null | wc -l | tr -d ' ')"
   [ "${n:-0}" -eq 0 ] || echo "note   stale temporary directories: $n (removed by the next session)"
+  old_home_note | sed 's/^/note   /'
   [ "$ok" -eq 1 ]
 }
 
@@ -113,6 +116,7 @@ cmd_logs() {
   local tool="${1:-}"
   if [ "${1:-}" = "--debug" ]; then
     tool="${2:-}"; [ -n "$tool" ] || tool="$(default_tool)"
+    tool_load "$tool"   # its own home volume
     [ "$(live_sessions)" -eq 0 ] || die "logs --debug recreates the tunnel — end the sessions first."
     load_profile
     with_lock debug_tunnel

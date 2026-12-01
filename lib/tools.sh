@@ -29,6 +29,38 @@ tool_load() { # ID
   # A definition file sets variables; the shellcheck directive cannot follow it.
   # shellcheck disable=SC1090
   . "$f"
+  # The tool's own home volume: the one compose mounts at /home/dev from now on.
+  HOME_VOLUME="$(home_volume "$1")"
+  export AVS_HOME_VOLUME="$HOME_VOLUME"
+}
+
+# A computer that used an earlier version has one home volume shared by every
+# tool (avs-home). A tool's own volume starts as a copy of what was the tool's
+# in it — its state and its configuration, nothing of another tool's. The old
+# volume stays as it is.
+adopt_old_home() { # TOOL (after tool_load, once its image exists)
+  local old="$PROJECT-home" rc=0
+  docker volume inspect "$HOME_VOLUME" >/dev/null 2>&1 && return 0
+  docker volume inspect "$old" >/dev/null 2>&1 || return 0
+  # The new volume is made by Docker from the image's /home/dev, with its
+  # owner and mode, as every home volume is: the copy runs with it mounted there.
+  # TOOL_STATE is a list of paths: meant to be split.
+  # shellcheck disable=SC2086
+  docker run --rm --network none --user "$(id -u):$(id -g)" -v "$old:/old:ro" -v "$HOME_VOLUME:/home/dev" \
+    --entrypoint sh "$(tool_image "$1")" -c '
+      for p do
+        r="${p#/home/dev}"
+        [ -e "/old$r" ] && mkdir -p "/home/dev$(dirname "$r")" && cp -a "/old$r" "/home/dev$r"
+      done' sh $TOOL_STATE ${TOOL_CONFIG:+$(dirname "$TOOL_CONFIG")} || rc=$?
+  [ "$rc" -eq 0 ] || say "the state of $TOOL_NAME was not copied from the home volume of an earlier version ($old): $HOME_VOLUME starts empty."
+  return 0
+}
+
+# What to say while the shared home volume of an earlier version is still on
+# the computer: nothing reads it any more.
+old_home_note() {
+  docker volume inspect "$PROJECT-home" >/dev/null 2>&1 || return 0
+  echo "the home volume of an earlier version ($PROJECT-home) is still there, and nothing reads it now: remove it once every tool has what it needs — docker volume rm $PROJECT-home"
 }
 
 user_tool_ids() { # the tools the user added, by name
