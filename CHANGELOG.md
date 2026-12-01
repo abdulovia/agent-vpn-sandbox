@@ -2,10 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A session or a sign-in started from a terminal: the launcher stopped at once with `tty[@]: unbound variable` on macOS, whose `/bin/bash` is 3.2 and treats an empty array as unset. None of the tests saw it, as they run the launcher without a terminal; the lint now refuses an array that is emptied somewhere and expanded without the guard.
+
 ## [0.1.0] — 2026-11-30
 
 ### Added
-- The sandbox: a tunnel service (sing-box with a TUN, a firewall rule that leaves the interface to sing-box alone) and one container per tool in its network namespace, with no capabilities, a read-only root, a ceiling on processes and memory.
+- The sandbox: a tunnel service (sing-box with a TUN, a firewall rule that leaves the interface to sing-box alone, through whichever backend of iptables the host's kernel answers) and one container per tool in its network namespace, with no capabilities, a read-only root, a ceiling on processes and memory.
 - The exit check from the outside, as the tunnel's healthcheck and again before any tool starts; `avs verify` with the storm of attempts to leave, judged by what the outside world answers.
 - Any sing-box outbound or WireGuard endpoint as the exit, from a profile in the Keychain or a file; nine example profiles; hostnames pinned to addresses when the profile is stored.
 - Claude Code, Codex CLI, Gemini CLI and GitHub Copilot CLI as built-in tools, each installed from a lockfile without install scripts; any other CLI from a small definition file (`avs tools add`).
@@ -15,4 +20,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Continuous integration: shellcheck at its strictest, the public audit, every image built, every example profile checked, and an end-to-end run against a WireGuard peer created for the test.
 - The README in English, Russian, Chinese and Spanish; the design, the threat model, profiles and tools documented.
 
+[unreleased]: https://github.com/abdulovia/agent-vpn-sandbox/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/abdulovia/agent-vpn-sandbox/releases/tag/v0.1.0

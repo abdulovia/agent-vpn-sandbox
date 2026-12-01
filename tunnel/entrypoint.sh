@@ -14,7 +14,8 @@
 #             from sing-box's own user. The rule goes in first; if it cannot be
 #             installed, nothing else starts.
 #
-# The profile is {"exit": {"ipv4": …, "ipv6": …}} plus one of two things:
+# The profile is {"exit": {"ipv4": …, "ipv6": …}} plus one of two things (the
+# tunnel has IPv6 only when the profile names the exit's IPv6 address):
 # "outbound", a sing-box outbound to one server (shared/outbound-types), or
 # "endpoint", a WireGuard interface with one peer that is the exit
 # (shared/endpoint-types). Either is taken as the user wrote it, under the
@@ -46,8 +47,7 @@ OUT="${AVS_CONFIG:-/run/avs/sing-box.json}"
 SB_UID="${AVS_SINGBOX_UID:-590}"
 SB_GID="${AVS_SINGBOX_GID:-590}"
 CAPS="+net_admin,+net_raw"
-IPT=/usr/sbin/iptables-legacy
-IPT6=/usr/sbin/ip6tables-legacy
+IPT=/usr/local/bin/avs-iptables
 SETPRIV=/bin/setpriv
 LOG_LEVEL="${AVS_LOG_LEVEL:-warn}"
 TYPES=/usr/local/lib/avs/outbound-types
@@ -80,9 +80,19 @@ profile_problem() {
 
 # The config: the outbound or the endpoint under the one tag everything refers
 # to. With an endpoint, the only outbound is "block", so that sing-box adds no
-# implicit direct one.
+# implicit direct one. And an exit without an IPv6 address gets no IPv6
+# address of its own: the TUN would otherwise accept a connection to an IPv6
+# address and then have nowhere to send it, and the application would wait for
+# a timeout instead of falling back to IPv4 at once.
 render() { # FILE
-  local outbounds endpoints
+  local outbounds endpoints tun_address
+  if [ -n "$(jq -r '.exit.ipv6 // ""' "$PROFILE")" ]; then
+    tun_address='[ "172.19.0.1/30", "fdfe:dcba:9876::1/126" ]'
+  else
+    # Only the families of the addresses are routed: with no IPv6 address,
+    # there is no IPv6 route, and a connection to an IPv6 address fails at once.
+    tun_address='[ "172.19.0.1/30" ]'
+  fi
   if jq -e 'has("endpoint")' "$PROFILE" >/dev/null 2>&1; then
     outbounds='[{ "type": "block", "tag": "block" }]'
     endpoints="[$(jq -c '.endpoint + {tag: "exit"}' "$PROFILE")]"
@@ -103,7 +113,7 @@ render() { # FILE
     {
       "type": "tun",
       "tag": "tun-in",
-      "address": [ "172.19.0.1/30", "fdfe:dcba:9876::1/126" ],
+      "address": $tun_address,
       "auto_route": true,
       "strict_route": true
     }
@@ -161,18 +171,30 @@ fi
 mkdir -p /run/avs
 chmod 755 /run/avs
 
+# Which backend of iptables the kernel answers, for each family: the wrapper
+# tries the legacy one, then the nftables one, and records what worked.
+ipt()  { "$IPT" "$@"; }
+ip6t() { "$IPT" -6 "$@"; }
+ipt -w 5 -t filter -L -n >/dev/null 2>&1 || true
+ip6t -w 5 -t filter -L -n >/dev/null 2>&1 || true
+answers() { grep -qx -e legacy -e nft "/run/avs/iptables$1-backend" 2>/dev/null; }
+if ! { answers 4 && answers 6; }; then
+  echo "tunnel: neither backend of iptables answers in this kernel: the host needs its netfilter modules (xt_owner, xt_conntrack, ip_tables or nf_tables) loaded or loadable" >&2
+  exit 78
+fi
+
 # Only flows that start here are judged by their owner: a connection that is
 # not allowed to begin never gets a reply, so every later packet of it is NEW
 # as well. Packets without a full socket, the acknowledgements and resets the
 # kernel sends for sing-box's own closed connections, are left alone.
-rule() { # iptables-binary -I | -C
+rule() { # iptables-command -I | -C
   if [ "$2" = "-I" ]; then
     "$1" -w 5 -I OUTPUT 1 -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
   else
     "$1" -w 5 -C OUTPUT -o eth0 -m owner ! --uid-owner "$SB_UID" -m conntrack --ctstate NEW -j DROP
   fi
 }
-if ! { rule "$IPT" -I && rule "$IPT6" -I && rule "$IPT" -C && rule "$IPT6" -C; }; then
+if ! { rule ipt -I && rule ip6t -I && rule ipt -C && rule ip6t -C; }; then
   echo "tunnel: cannot install the firewall rule on eth0" >&2
   exit 78
 fi

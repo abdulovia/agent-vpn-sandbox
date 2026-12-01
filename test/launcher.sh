@@ -82,7 +82,10 @@ printf '%s\n' "$out" | grep -q "rootfs readonly"              && ok "the root fi
 printf '%s\n' "$out" | grep -q "pids 2048 memory 2147483648"   && ok "pids_limit 2048, mem_limit 2g"                 || bad "limits: $(printf '%s\n' "$out" | grep '^pids')"
 printf '%s\n' "$out" | grep -q "project /host$WS"              && ok "the project is mounted at /host/<its path>"    || bad "project path: $(printf '%s\n' "$out" | grep '^project')"
 [ "$(cat "$WS/from-the-session.txt" 2>/dev/null)" = "written" ] && ok "a file written inside is on the host"         || bad "the file written inside did not appear on the host"
-if [ -n "$name" ] && printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"; else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
+if [ -z "$name" ] || [ -z "$email" ]; then
+  echo "  skip  the host has no global git identity (nothing to carry)"
+elif printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"
+else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
 if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing is left after the session"; else bad "something is left after the session"; fi
 rm -f "$WS/from-the-session.txt"
 
@@ -100,7 +103,7 @@ mod="$dir/profile-modified.json"
 msg=$(failing_launch true "AVS_PROFILE_JSON=$mod")
 if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a changed profile is not applied under a running session"; else bad "a changed profile under a session: ${msg:-the tunnel was recreated}"; fi
 
-docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$HOST_IP" -j DROP
+docker exec "$TUNNEL" avs-iptables -I OUTPUT 1 -d "$HOST_IP" -j DROP
 if wait_for 180 'test "$(health)" = unhealthy'; then ok "the tunnel became unhealthy (the exit server dropped inside the namespace)"; else bad "the tunnel did not become unhealthy"; fi
 msg=$(failing_launch true)
 if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
@@ -108,7 +111,7 @@ if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0
 else
   bad "under an unhealthy tunnel: ${msg:-no failure}; tunnel same: $([ "$(tid)" = "$id0" ] && echo yes || echo no)"
 fi
-docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
+docker exec "$TUNNEL" avs-iptables -D OUTPUT -d "$HOST_IP" -j DROP
 if healthy; then ok "the tunnel recovered"; else bad "the tunnel did not recover"; fi
 [ "$(in_session "$A" "curl -s --max-time 15 $AVS_PROBE_URL")" = "$EXIT" ] && ok "session A still leaves through the exit" || bad "session A lost its network"
 docker rm -f "$A" >/dev/null 2>&1

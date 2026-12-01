@@ -143,7 +143,7 @@ avs status | verify | doctor | logs [--debug] | setup | upgrade | down | uninsta
 ## 平台
 
 - **macOS**：Docker Desktop；在 Apple Silicon 上开发并验证。镜像也为 Intel 构建。
-- **Linux**：Docker Engine；没有钥匙串，所以配置档是一个文件。整套测试——包括针对一个专为测试创建的 WireGuard 对端的端到端运行（[test/ci.sh](test/ci.sh)）——在 CI 的 Ubuntu 上执行。
+- **Linux**：Docker Engine；没有钥匙串，所以配置档是一个文件。防火墙规则经由宿主机内核响应的 iptables 后端（legacy 或 nftables）下发；它所需的内核模块（`xt_owner`、`xt_conntrack`）是任何 Docker 宿主机都有的，否则由 `modprobe` 加载。整套测试——包括针对一个专为测试创建的 WireGuard 对端的端到端运行（[test/ci.sh](test/ci.sh)）——在 CI 的 Ubuntu 上执行。
 - **Windows**：通过 WSL2 和 Docker Desktop 的集成，按 Linux 的方式。尚未验证：欢迎反馈。
 
 ## 常见问题

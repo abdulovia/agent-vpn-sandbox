@@ -86,8 +86,8 @@ live_sessions() { # one-off tool containers started by `compose run`
 }
 
 fw_rule_ok() { # the firewall of the tunnel namespace, as the entrypoint installs it
-  docker exec "$TUNNEL" iptables-legacy -C OUTPUT -o eth0 -m owner ! --uid-owner "$SINGBOX_UID" -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1 \
-    && docker exec "$TUNNEL" ip6tables-legacy -C OUTPUT -o eth0 -m owner ! --uid-owner "$SINGBOX_UID" -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1
+  docker exec "$TUNNEL" avs-iptables -C OUTPUT -o eth0 -m owner ! --uid-owner "$SINGBOX_UID" -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1 \
+    && docker exec "$TUNNEL" avs-iptables -6 -C OUTPUT -o eth0 -m owner ! --uid-owner "$SINGBOX_UID" -m conntrack --ctstate NEW -j DROP >/dev/null 2>&1
 }
 
 # TCP to the outbound server's port from the host's own network, the path Docker uses.

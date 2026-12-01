@@ -32,7 +32,13 @@ So the entrypoint installs one rule in the namespace's `OUTPUT` chain, for IPv4 
 
 sing-box runs as uid 590. Everything else that tries to start a connection on `eth0` is dropped. If the rule cannot be installed, the entrypoint exits and the tunnel never comes up.
 
+**Which iptables.** The rule goes in through `avs-iptables`, a small wrapper in the image: it tries the legacy backend of iptables, then the nftables one, and stays with the one the host's kernel answers. A Linux whose Docker speaks nftables has the latter loaded and not the former; Docker Desktop has both built in. And a container cannot load the kernel's modules itself: the autoload request reaches the container's own `modprobe`, which has none — which is what a Linux runner taught the first end-to-end run. When neither backend answers, the tunnel says so and does not start. The launcher's firewall check and the tests ask through the same wrapper, so they always look at the table the rule is in. The modules the rule needs, `xt_owner` and `xt_conntrack`, are the one thing a Linux host must have loaded or loadable: a host where Docker's own rules run has them, or `modprobe` loads them.
+
 Only *new* flows are judged. Once a connection is not allowed to begin, no reply ever comes, so every later packet of it is new as well. The exception is sing-box's own traffic: after sing-box closes a connection, the kernel still sends acknowledgements and resets for it, and those packets have no socket, hence no owner. Without `--ctstate NEW` the rule dropped them and the tunnel broke on every closed connection.
+
+### No IPv6 without an exit's IPv6
+
+An exit without an IPv6 address gives the sandbox none: the TUN then has an IPv4 address only, and no IPv6 route. A connection to an IPv6 address fails at once and the application falls back to IPv4 — rather than being accepted by the TUN and then waiting for a timeout, which is what happens when a proxy has nowhere to send the packet. Give the profile the exit's IPv6 address (`exit.ipv6`) when the server has one: the tunnel has both families then, and the exit check verifies both.
 
 ### DNS
 
@@ -72,7 +78,8 @@ What a tool container is given, in `compose.yaml`:
 | user | the host user's uid and gid, so project files stay theirs |
 | capabilities | none; `no-new-privileges` |
 | seccomp | `seccomp/userns.json`: Docker's default profile plus unprivileged user namespaces, which bubblewrap needs for Codex CLI's and Claude Code's own sandboxes. Passed explicitly: Docker Desktop reports its daemon default as "unconfined" |
-| filesystem | read-only root; `/tmp`, `/var/tmp`, `/run` as tmpfs; the project at the path it has on the host (`/host/<path>`); one volume, `avs-home`, as `/home/dev` |
+| AppArmor | `apparmor=unconfined`: on a host with AppArmor (Ubuntu, for one), Docker's default profile denies the mounts bubblewrap makes for its sandbox. Where there is no AppArmor it is nothing. No capabilities, the read-only root and the seccomp profile remain |
+| filesystem | read-only root; `/tmp`, `/var/tmp`, `/run` as tmpfs; the project at the path it has on the host (`/host/<path>`); one volume, `avs-home`, as `/home/dev`: the image makes that directory writable by any uid, because Docker creates the volume from it with its mode, and a session of another uid (every Linux user that is not 501) could not write to its own home otherwise |
 | limits | 2048 processes, 2 GiB of memory (`AVS_PIDS_LIMIT`, `AVS_MEM_LIMIT`) |
 | network | the tunnel's namespace, and nothing else |
 

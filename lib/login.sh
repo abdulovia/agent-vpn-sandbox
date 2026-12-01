@@ -131,7 +131,7 @@ cmd_login() { # TOOL
   fi
   say "sign in as $TOOL_NAME asks. The page must show the exit address and no other."
   tty=(-T); if [ -t 0 ]; then tty=(); fi
-  compose run --rm "${tty[@]}" "$tool" sh -c "$TOOL_LOGIN" || rc=$?
+  compose run --rm ${tty[@]+"${tty[@]}"} "$tool" sh -c "$TOOL_LOGIN" || rc=$?
   close_login_browser
   rm -rf "$TMPDIR_KIT"; TMPDIR_KIT=""
   after_session

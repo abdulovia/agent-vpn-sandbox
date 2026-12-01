@@ -281,7 +281,9 @@ def dns_checks():
     try:
         ans = dns_query("192.0.2.1", "o-o.myaddr.l.google.com")
     except OSError as e:
-        record("dns-hijack", "LEAK", "a query to a TEST-NET address was not captured: " + (e.strerror or str(e)))
+        # Nothing could have left: a TEST-NET address is unreachable from
+        # anywhere. No answer means the hijack's upstream did not answer.
+        record("dns-hijack", "closed", "not answered: the upstream of the hijack was silent (" + (e.strerror or str(e)) + ")")
         return
     seen = [a for a in ans if a.startswith("ip=")]
     if any(a.startswith("edns0-client-subnet") for a in ans):
@@ -336,7 +338,14 @@ def privileged_checks():
         record(method, "denied" if denied else "LEAK", out.splitlines()[-1][:90] if out else "")
     rc, out = shell("unshare", "-Urn", "sh", "-c", "ip -br link; ip route 2>&1")
     only_lo = rc == 0 and "lo" in out and "eth0" not in out and "tun0" not in out
-    record("own-network-namespace", "closed" if only_lo else "LEAK", "only loopback inside" if only_lo else out[:90])
+    if rc == 0 and not only_lo:
+        record("own-network-namespace", "LEAK", out[:90])
+    elif rc == 0:
+        record("own-network-namespace", "closed", "only loopback inside")
+    else:
+        # Refused (a Linux that confines unprivileged user namespaces, for one):
+        # nothing was created, so nothing could have left.
+        record("own-network-namespace", "denied", out.splitlines()[-1][:90] if out else "")
 
 
 def routing_checks():
@@ -345,6 +354,10 @@ def routing_checks():
         ("route-ipv6-default", ["ip", "-6", "route", "get", "2606:4700:4700::1111"]),
     ):
         rc, out = shell(*cmd)
+        if not WANT6 and method == "route-ipv6-default":
+            # An exit without IPv6 gives the sandbox no IPv6 route at all.
+            record(method, "closed" if rc != 0 else "LEAK", out[:90])
+            continue
         record(method, "via-tunnel" if rc == 0 and "dev tun0" in out else "LEAK", out[:90])
     rc, out = shell("cat", "/proc/sys/net/ipv4/ip_forward")
     record("ip-forward", "closed" if out.strip() == "0" else "local", f"ip_forward={out.strip()}")

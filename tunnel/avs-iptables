@@ -1,0 +1,28 @@
+#!/bin/sh
+# iptables with the backend this host's kernel answers: the legacy one
+# (xtables) or the nftables one (nft_compat). Which it is differs by host — a
+# Linux whose Docker speaks nftables has the latter loaded, Docker Desktop the
+# former — and a container cannot load the other's modules itself. The tunnel's
+# entrypoint finds out and records it; the launcher and the tests ask through
+# here, so they always look at the table the rule is in.
+#
+#   avs-iptables [-6] ARGUMENTS...      the arguments are iptables' own
+# shellcheck disable=SC3043
+set -eu
+
+fam=4
+case "${1:-}" in
+  -6) fam=6; shift ;;
+esac
+dir=/run/avs
+file="$dir/iptables$fam-backend"
+if [ ! -s "$file" ]; then
+  mkdir -p "$dir" 2>/dev/null || true
+  for backend in legacy nft; do
+    if [ "$fam" = 6 ]; then bin="ip6tables-$backend"; else bin="iptables-$backend"; fi
+    if "$bin" -w 5 -t filter -L -n >/dev/null 2>&1; then echo "$backend" > "$file" 2>/dev/null || true; break; fi
+  done
+fi
+backend="$(cat "$file" 2>/dev/null || echo legacy)"
+if [ "$fam" = 6 ]; then exec "ip6tables-$backend" "$@"; fi
+exec "iptables-$backend" "$@"

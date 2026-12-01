@@ -49,5 +49,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: the netfilter modules of the firewall rule, as any Linux host would have them
+        run: sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables || true
+      - name: a git identity for the launcher test to carry
+        run: git config --global user.name "ci" && git config --global user.email "ci@example.com"
       - name: the sandbox end to end, against a WireGuard peer created for the test
         run: test/ci.sh

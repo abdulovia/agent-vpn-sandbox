@@ -30,10 +30,14 @@ x-tool: &tool            # what every tool container is given
   read_only: true
   pids_limit: ${AVS_PIDS_LIMIT:-2048}
   mem_limit: ${AVS_MEM_LIMIT:-2g}
-  # The tool's own command sandbox needs unprivileged user namespaces.
+  # The tool's own command sandbox needs unprivileged user namespaces (seccomp)
+  # and, on a host with AppArmor, the mounts that Docker's default profile
+  # denies (apparmor=unconfined; where there is no AppArmor it is nothing).
+  # No capabilities, a read-only root and the seccomp profile remain.
   security_opt:
     - no-new-privileges:true
     - seccomp=${AVS_ROOT:?}/seccomp/userns.json
+    - apparmor=unconfined
   environment:
     HOME: /home/dev
     TERM: ${TERM:-xterm-256color}

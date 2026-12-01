@@ -25,6 +25,18 @@ try() { # LABEL COMMAND...
 
 echo "[tool] $bin: $($bin $help_args 2>&1 | head -n 1 | cut -c1-80)"
 try "$bin $help_args" "$bin" $help_args
+# A download through a tunnel can hiccup once: the package managers are tried
+# again after a pause (they are idempotent).
+try_net() { # LABEL COMMAND...
+  local label="$1" s out rc
+  shift
+  s=$(date +%s)
+  out=$("$@" 2>&1); rc=$?
+  if [ "$rc" -ne 0 ]; then sleep 3; out=$("$@" 2>&1); rc=$?; fi
+  if [ "$rc" -eq 0 ]; then ok "$label ($(( $(date +%s) - s ))s)"
+  else bad "$label: exit $rc: $(printf '%s' "$out" | tail -n 1 | cut -c1-110)"; fi
+}
+
 echo "[tools] git $(git --version | cut -d' ' -f3), node $(node --version), npm $(npm --version), go $(go version | cut -d' ' -f3), python3 $(python3 --version 2>&1)"
 
 try "git clone (GitHub through the tunnel)" git clone --depth 1 -q https://github.com/octocat/Hello-World.git
@@ -32,13 +44,13 @@ try "git clone (GitHub through the tunnel)" git clone --depth 1 -q https://githu
 
 mkdir npm && cd npm || exit 2
 npm init -y >/dev/null 2>&1
-try "npm install (registry through the tunnel, on the bind mount)" npm install --no-audit --no-fund left-pad@1.3.0
+try_net "npm install (registry through the tunnel, on the bind mount)" npm install --no-audit --no-fund left-pad@1.3.0
 node -e "require('left-pad')" && ok "node loads the installed package" || bad "node cannot load the installed package"
 cd "$ws" || exit 2
 
 mkdir go && cd go || exit 2
 go mod init tools >/dev/null 2>&1
-try "go get (module proxy through the tunnel)" go get github.com/pkg/errors@v0.9.1
+try_net "go get (module proxy through the tunnel)" go get github.com/pkg/errors@v0.9.1
 cat > main.go <<'EOG'
 package main
 
@@ -51,7 +63,7 @@ cd "$ws" || exit 2
 
 rm -rf /tmp/v
 python3 -m venv /tmp/v
-try "pip install (PyPI through the tunnel)" /tmp/v/bin/pip install -q six
+try_net "pip install (PyPI through the tunnel)" /tmp/v/bin/pip install -q six
 /tmp/v/bin/python -c "import six" && ok "python imports the installed package" || bad "python cannot import the installed package"
 
 python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &

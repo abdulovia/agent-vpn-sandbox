@@ -142,7 +142,7 @@ It refuses to run while the computer itself leaves through the same server (a VP
 ## Platforms
 
 - **macOS**: Docker Desktop; developed and verified on Apple Silicon. The images are built for Intel too.
-- **Linux**: Docker Engine; no Keychain, so the profile is a file. The whole test suite, including an end-to-end run against a WireGuard peer created for the test ([test/ci.sh](test/ci.sh)), runs in CI on Ubuntu.
+- **Linux**: Docker Engine; no Keychain, so the profile is a file. The firewall rule goes through whichever backend of iptables the host's kernel answers, legacy or nftables; the kernel modules it needs (`xt_owner`, `xt_conntrack`) are what any Docker host has, or `modprobe` loads them. The whole test suite, including an end-to-end run against a WireGuard peer created for the test ([test/ci.sh](test/ci.sh)), runs in CI on Ubuntu.
 - **Windows**: through WSL2 and Docker Desktop's integration, as Linux. Not tested yet: reports welcome.
 
 ## FAQ

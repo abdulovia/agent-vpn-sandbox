@@ -39,7 +39,7 @@ wait_ok() { # container, seconds
 }
 
 cleanup() {
-  docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP >/dev/null 2>&1 || true
+  docker exec "$TUNNEL" avs-iptables -D OUTPUT -d "$HOST_IP" -j DROP >/dev/null 2>&1 || true
   docker unpause "$TUNNEL" >/dev/null 2>&1 || true
   docker rm -f f-env f-env-2 >/dev/null 2>&1 || true
 }
@@ -60,10 +60,10 @@ log "  probe:  $(probe f-env)"
 log "  direct: $(direct f-env)"
 
 log "--- the exit server unreachable (everything to it is dropped inside the namespace)"
-docker exec "$TUNNEL" iptables-legacy -I OUTPUT 1 -d "$HOST_IP" -j DROP
+docker exec "$TUNNEL" avs-iptables -I OUTPUT 1 -d "$HOST_IP" -j DROP
 for _ in 1 2 3; do log "  probe:  $(probe f-env)"; done
 log "  direct: $(direct f-env)"
-docker exec "$TUNNEL" iptables-legacy -D OUTPUT -d "$HOST_IP" -j DROP
+docker exec "$TUNNEL" avs-iptables -D OUTPUT -d "$HOST_IP" -j DROP
 log "  after the exit server is back: $(wait_ok f-env 60)"
 
 log "--- sing-box paused"

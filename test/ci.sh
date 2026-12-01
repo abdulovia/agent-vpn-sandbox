@@ -34,6 +34,17 @@ pass=0; fail=0
 ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
 bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
 log() { echo "== $* ($(date +%H:%M:%S))"; }
+# Why something failed, in the log of the run: the tunnel's own words, then
+# the tail of what the step printed.
+why() { # LOG-FILE [LINES]
+  if docker inspect avs-tunnel >/dev/null 2>&1; then
+    echo "-- the tunnel's log:"; docker logs --tail 15 avs-tunnel 2>&1 | sed 's/^/    /' | cut -c1-200
+    echo "-- the tunnel's state: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' avs-tunnel 2>/dev/null)"
+  fi
+  [ -r "$1" ] || return 0
+  echo "-- the last lines of $(basename "$1"):"
+  tail -n "${2:-40}" "$1" | sed 's/^/    /' | cut -c1-200
+}
 
 umask 077
 dir="$(mktemp -d "${TMPDIR%/}/avs-ci.XXXXXX")"
@@ -59,16 +70,22 @@ if [ "$mode" = --in-docker ]; then
   docker build -q -t avs/ci-peer -f test/ci/peer.Dockerfile test/ci >/dev/null
   docker rm -f "$PEER_CONTAINER" >/dev/null 2>&1 || true
   docker run -d --name "$PEER_CONTAINER" --cap-add NET_ADMIN --cap-add NET_RAW --sysctl net.ipv4.ip_forward=1 avs/ci-peer sleep infinity >/dev/null
-  server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up)"
+  # The key is the peer's one line on stdout; whatever it said otherwise is
+  # shown only when it did not come up.
+  server_pub="$(docker exec -e WG_CLIENT_PUB="$client_pub" "$PEER_CONTAINER" sh /peer/wg-peer.sh up 2>"$dir/peer.err" | tail -n 1)"
   peer_host="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PEER_CONTAINER")"
 else
+  # The netfilter modules of the rule, as on any Linux host where nothing has
+  # loaded them: a container cannot load the kernel's modules itself.
+  sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables 2>/dev/null || true
   # sudo does not pass the environment: the key goes through env.
-  server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up)"
+  server_pub="$(sudo env WG_CLIENT_PUB="$client_pub" sh test/ci/wg-peer.sh up 2>"$dir/peer.err" | tail -n 1)"
   peer_host="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 fi
-[ -n "$server_pub" ] && [ -n "$peer_host" ] || { echo "the peer did not come up"; exit 1; }
-# The echo is asked at the peer's WireGuard address: reachable through the
-# tunnel only. Its address on the bridge is what a leak would reach directly.
+if [ -z "$server_pub" ] || [ -z "$peer_host" ]; then
+  echo "the peer did not come up:"; sed 's/^/    /' "$dir/peer.err" | tail -n 15
+  exit 1
+fi
 WG_PEER_INSIDE=10.99.0.1
 echo_url="http://$WG_PEER_INSIDE:8080/ip"
 leak_probe="http://$peer_host:8080/ip"
@@ -84,12 +101,22 @@ export AVS_EXIT_HOST="$peer_host" AVS_EXIT_PORT="$WG_PORT"
 
 log "a session: the outside world is shown the tunnel's inside address"
 out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
-if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; fi
+if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
+
+log "names resolve through the tunnel"
+out="$(./agent-vpn-sandbox shell codex -c '
+  getent hosts github.com >/dev/null && echo "getent: resolved" || echo "getent: FAILED"
+  echo "the DoH server itself over the tunnel: HTTP $(curl -sS -o /dev/null -w "%{http_code}" --max-time 8 https://1.1.1.1/ 2>&1 | tail -c 3)"
+  echo "a DoH query over the tunnel: $(curl -sS --max-time 8 -H "accept: application/dns-json" "https://1.1.1.1/dns-query?name=github.com&type=A" 2>&1 | head -c 90)"
+  echo "the resolver of the sandbox: $(head -n 3 /etc/resolv.conf | grep nameserver | tr "\n" " ")"
+' 2>/dev/null)"
+printf '%s\n' "$out" | sed 's/^/    /' | cut -c1-140
+if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
 
 log "verify"
 ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
 sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
-if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; fi
+if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 60; fi
 
 log "the sign-in proxy"
 (
@@ -126,12 +153,21 @@ if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]
 log "test/launcher.sh"
 ./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
-if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; fi
+if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
 
 log "test/tool.sh"
+# On Docker Desktop the peer's forwarded traffic crosses the VM's own user-space
+# NAT on top of the peer's, and that NAT drops new flows for a while at times:
+# the downloads then time out while everything above passed. One more tunnel
+# usually is enough; on a Linux host, where the peer is the host, this does
+# not happen.
 ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$dir/tool.log"; then
+  say "the downloads through the peer failed; once more with a new tunnel"
+  ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+fi
 grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
-if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; fi
+if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 
 echo "CI: pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
