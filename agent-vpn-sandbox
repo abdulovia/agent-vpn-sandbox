@@ -37,7 +37,17 @@
 # avs.env.example); every AVS_* variable can also come from the environment.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The checkout, wherever the launcher was reached from: through a shim of
+# install.sh, or through a link to it in a bin directory, which is what people
+# try first. Bash 3.2 — the shell of macOS — has no plainer form of this. Forty
+# links, like the kernel: a link that points back at itself ends here, not in a hang.
+self="$0"
+for _ in $(seq 1 40); do
+  [ -L "$self" ] || break
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(cd "$(dirname "$self")" && pwd)/$link" ;; esac
+done
+ROOT="$(cd "$(dirname "$self")" 2>/dev/null && pwd)" || true
 TMPDIR="${TMPDIR:-/tmp}"
 
 # avs.env next to the launcher, if there is one: AVS_* keys only, and the
@@ -66,6 +76,7 @@ SOCKS_PORT="${AVS_SOCKS_PORT:-17895}"
 usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # shellcheck source=lib/core.sh
+[ -r "$ROOT/lib/core.sh" ] || { echo "agent-vpn-sandbox: cannot find its own files through $0 — a broken link, or an incomplete checkout" >&2; exit 1; }
 . "$ROOT/lib/core.sh"
 # shellcheck source=lib/tunnel.sh
 . "$ROOT/lib/tunnel.sh"

@@ -145,9 +145,8 @@ check_config() { # FILE
 # ---- --check: a profile validated on its own --------------------------------
 if [ "${1:-}" = "--check" ]; then
   umask 077
-  OUT="$(mktemp)"
   STDIN_COPY=""
-  trap 'rm -f "$OUT" "$STDIN_COPY"' EXIT
+  trap 'rm -f "$OUT"; [ -z "$STDIN_COPY" ] || rm -f "$STDIN_COPY"' EXIT
   if [ -n "${AVS_PROFILE:-}" ]; then PROFILE="$AVS_PROFILE"; else STDIN_COPY="$(mktemp)"; cat > "$STDIN_COPY"; PROFILE="$STDIN_COPY"; fi
   [ -r "$TYPES" ] && [ -r "$ENDPOINT_TYPES" ] || { echo "tunnel: the lists of kinds are missing" >&2; exit 78; }
   [ -s "$PROFILE" ] || { echo "tunnel: --check reads the profile from stdin, or from the file in AVS_PROFILE" >&2; exit 78; }
@@ -155,7 +154,6 @@ if [ "${1:-}" = "--check" ]; then
     echo "tunnel: $problem" >&2; exit 78
   fi
   OUT="$(mktemp)"
-  trap 'rm -f "$OUT"' EXIT
   render "$OUT"
   if check_config "$OUT"; then
     echo "tunnel: the profile renders to a config sing-box accepts"

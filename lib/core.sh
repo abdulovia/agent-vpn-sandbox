@@ -56,6 +56,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The private directory of this launch, where files that hold a secret live:
+# made on demand, removed on exit whatever happens. A directory, not a file:
+# one that a killed launch left behind is reaped by the next session.
+private_dir() {
+  [ -n "$TMPDIR_KIT" ] || { umask 077; TMPDIR_KIT="$(mktemp -d "${TMPDIR%/}/avs.XXXXXX")"; }
+  echo "$TMPDIR_KIT"
+}
+
 export AVS_ROOT="$ROOT"
 export AVS_TUNNEL_TAG="$TUNNEL_TAG" AVS_BASE_TAG="$BASE_TAG"
 # The directory the session sees as its project; compose mounts it at

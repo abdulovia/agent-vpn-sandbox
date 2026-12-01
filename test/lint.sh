@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 rc=0
 
-sh_scripts=(tunnel/entrypoint.sh shared/egress-check.sh)
+sh_scripts=(tunnel/entrypoint.sh tunnel/avs-iptables shared/egress-check.sh test/ci/wg-peer.sh)
 
 if command -v shellcheck >/dev/null 2>&1; then
   sc() { shellcheck "$@"; }

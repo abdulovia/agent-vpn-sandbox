@@ -54,9 +54,9 @@ is_tool() { [ -f "$ROOT/tools/$1/tool.sh" ] || [ -f "$ROOT/tools.d/$1.sh" ]; }
 tool_tag() { # ID
   local d="$ROOT/tools/$1" f="$ROOT/tools.d/$1.sh"
   if [ -f "$d/tool.sh" ]; then
-    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r part; do printf '%s\n' "--- $part"; cat "$part"; done; } | shasum -a 256 | cut -c1-12 )"
+    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r part; do printf '%s\n' "--- $part"; cat "$part"; done; } | $SHA256 | cut -c1-12 )"
   else
-    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG" "--- $f"; cat "$f"; } | shasum -a 256 | cut -c1-12 )"
+    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG" "--- $f"; cat "$f"; } | $SHA256 | cut -c1-12 )"
   fi
 }
 
