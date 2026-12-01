@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What runs on every push: shellcheck over every shell script, the public
-# audit, the executable bits, and that compose accepts the files as they are.
-# Needs Docker; where shellcheck is not installed, the pinned image is used.
+# audit, the executable bits, that compose accepts the files as they are, and
+# actionlint over the workflows. Needs Docker; where shellcheck is not
+# installed, the pinned image is used.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
@@ -59,6 +60,11 @@ echo "== compose"
   export AVS_EXPECT_V4=203.0.113.1 AVS_PROJECT="$ROOT/test/scratch" AVS_PROFILE_FILE=/dev/null AVS_PROFILE_SHA=s AVS_HOME_VOLUME=avs-home-codex
   docker compose config --quiet
 ) || rc=1
+
+echo "== actionlint"
+# Here, and not only in a step of the workflow: a workflow that does not parse
+# keeps every job of the run from starting, the lint job's own step included.
+docker run --rm -v "$PWD:/repo" --entrypoint sh rhysd/actionlint:latest@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -c 'actionlint -color /repo/.github/workflows/*.yml' || rc=1
 
 echo "LINT: $([ "$rc" -eq 0 ] && echo passed || echo failed)"
 exit "$rc"

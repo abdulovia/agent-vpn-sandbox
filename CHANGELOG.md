@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 - The example of a tool the user brings is Qwen Code: OpenCode became a built-in, and the four READMEs and `docs/tools.md` point at the new example; the translated READMEs have OpenCode's row.
 - The e2e is shorter and says where its minutes go. The interval of the tunnel's healthcheck (`AVS_HEALTH_INTERVAL`) and the age after which a tunnel without sessions is replaced (`AVS_STALE_AFTER`) can be shortened by a test; the defaults are as before, 30 s and 120 s. Seven of the e2e's ten minutes were `test/launcher.sh` waiting on them (#29).
+- In CI the e2e is two jobs in parallel, `e2e` and `e2e: launcher`, each against a peer of its own; `test/ci.sh` takes `--only` and `--skip` with the names of its stages (#29).
 
 ### Security
 - One home volume per tool (`avs-home-<tool>`): a session of one tool can no longer read another tool's token, configuration or history (#10). On a computer that has the shared volume of an earlier version, each tool's own volume starts as a copy of what was the tool's in it — its state and its configuration, nothing of another tool's. The old volume stays as it is, and `avs status` and `avs doctor` say so until it is removed. Anything else the shared volume held — an SSH key, a token for a registry — is not copied: put it into the home of the tool that needs it. `docker compose run <tool>` by hand names the home from now on: `AVS_HOME_VOLUME=avs-home-claude docker compose run claude`.
