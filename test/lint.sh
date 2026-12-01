@@ -33,6 +33,18 @@ for h in $helpers; do
   grep -qE "^(function )?$h\(\)" test/lib/env.sh || { echo "  $h is called but not defined in test/lib/env.sh"; rc=1; }
 done
 
+echo "== arrays that can be empty are expanded through the guard"
+# `arr=()` somewhere and a plain "${arr[@]}" elsewhere: bash 3.2 — the shell of
+# macOS — stops there with "unbound variable" under set -u, and newer shells
+# say nothing. It went through every test once: the tests run the launcher
+# without a terminal, and it is the terminal that empties the array.
+names="$(grep -hoE '[A-Za-z_][A-Za-z_0-9]*=\(\)' agent-vpn-sandbox lib/*.sh | sed -E 's/=\(\)$//' | sort -u)"
+for n in $names; do
+  if grep -nE '(^|[^+])"\$\{'"$n"'\[@\]\}"' agent-vpn-sandbox lib/*.sh; then
+    echo "  $n is emptied somewhere: write \${${n}[@]+\"\${${n}[@]}\"}"; rc=1
+  fi
+done
+
 echo "== the public audit"
 ./test/audit-public.sh || rc=1
 
