@@ -89,6 +89,7 @@ For every other protocol the second part is `"outbound"` with a sing-box outboun
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`: a device code | bubblewrap: works, checked by effects |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | an API key in `~/.gemini/.env`, or a Google account | needs Docker or Podman of its own: the container is the fence |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: a device code | — |
+| OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 
 Any other CLI is one small file away: [`avs tools add`](examples/tools/opencode.sh). The built-in ones are installed from lockfiles without install scripts; [docs/tools.md](docs/tools.md) lists the fields and the trade-offs of each.
 

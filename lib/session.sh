@@ -25,7 +25,7 @@ session() { # TOOL COMPOSE-RUN ARGUMENTS... — a one-off container in the proje
   vols=()
   while read -r name target; do vols+=(-v "$name:$target"); done < <(project_volumes)
   # shellcheck disable=SC2154
-  AVS_PROJECT="$PWD" compose run --rm --no-deps "${tty[@]}" ${git_env[@]+"${git_env[@]}"} ${vols[@]+"${vols[@]}"} \
+  AVS_PROJECT="$PWD" compose run --rm --no-deps ${tty[@]+"${tty[@]}"} ${git_env[@]+"${git_env[@]}"} ${vols[@]+"${vols[@]}"} \
     -w "/host$PWD" "$tool" "$@"
 }
 

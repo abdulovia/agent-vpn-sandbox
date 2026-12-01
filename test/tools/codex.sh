@@ -26,7 +26,10 @@ echo "[who]    $(id)"
 echo "[codex]  $(codex --version 2>&1 | head -n 1)"
 echo "[bwrap]  $(bwrap --version 2>&1), $(command -v bwrap)"
 
-unshare -Ur true 2>/dev/null && ok "user namespace can be created" || bad "user namespace cannot be created"
+# A plain unshare is refused on a Linux that confines unprivileged user
+# namespaces (Ubuntu's AppArmor, for one) while bubblewrap itself is allowed
+# there: what matters is the sandbox below, so this is a note, not a check.
+unshare -Ur true 2>/dev/null && echo "  note  a plain user namespace can be created" || echo "  note  a plain user namespace is refused here; bubblewrap is what counts"
 
 # Docker masks parts of /proc, so a fresh procfs cannot be mounted into a new
 # PID namespace ("bwrap: Can't mount proc"); binding the existing one works,
