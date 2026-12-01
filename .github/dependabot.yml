@@ -26,3 +26,7 @@ updates:
     directory: /tools/copilot
     schedule:
       interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/opencode
+    schedule:
+      interval: monthly
