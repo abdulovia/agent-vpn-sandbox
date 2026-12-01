@@ -6,6 +6,8 @@
 #
 #   test/ci.sh               the peer on this host (Linux, with sudo)
 #   test/ci.sh --in-docker   the peer in a container (Docker Desktop)
+#   --only NAMES, --skip NAMES   some of the stages, comma-separated; their names:
+#                             session names verify proxy wrong-key launcher tool
 # With no argument: the container where Docker Desktop is, the host elsewhere.
 # Needs Docker and the network: minutes, not tens of them, and each stage says
 # how long the one before it took.
@@ -26,10 +28,29 @@ mkdir -p "$AVS_PROJECT"
 WG_INSIDE=10.99.0.2
 WG_PORT=51820
 PEER_CONTAINER=avs-wg-peer
-mode="${1:-}"
+STAGES="session names verify proxy wrong-key launcher tool"
+mode="" only="" skip=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --in-docker) mode=--in-docker ;;
+    --only) only="${2:-}"; shift ;;
+    --skip) skip="${2:-}"; shift ;;
+    *) echo "usage: test/ci.sh [--in-docker] [--only NAMES | --skip NAMES] — the stages: $STAGES" >&2; exit 2 ;;
+  esac
+  shift
+done
 if [ -z "$mode" ]; then
   if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -q 'Docker Desktop'; then mode=--in-docker; else mode=host; fi
 fi
+for s in $(printf '%s' "${only:-} ${skip:-}" | tr ',' ' '); do
+  case " $STAGES " in *" $s "*) ;; *) echo "test/ci.sh: no stage '$s' — the stages: $STAGES" >&2; exit 2 ;; esac
+done
+# What runs: --only, or everything but --skip. CI runs the stages as two jobs.
+wants() { # STAGE
+  if [ -n "$only" ]; then case ",$only," in *",$1,"*) return 0 ;; *) return 1 ;; esac; fi
+  case ",$skip," in *",$1,"*) return 1 ;; esac
+  return 0
+}
 
 pass=0; fail=0
 ok()  { echo "  ok    $*"; pass=$((pass + 1)); }
@@ -116,78 +137,95 @@ export AVS_EXIT_HOST="$peer_host" AVS_EXIT_PORT="$WG_PORT"
 # the age after which a tunnel without sessions is replaced (120 s).
 export AVS_HEALTH_INTERVAL=3s AVS_HEALTH_START=10s AVS_ECHO_TIMEOUT=3 AVS_STALE_AFTER=30
 
-log "a session: the outside world is shown the tunnel's inside address"
-out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
-if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
-
-log "names resolve through the tunnel"
-out="$(./agent-vpn-sandbox shell codex -c '
-  getent hosts github.com >/dev/null && echo "getent: resolved" || echo "getent: FAILED"
-  echo "the DoH server itself over the tunnel: HTTP $(curl -sS -o /dev/null -w "%{http_code}" --max-time 8 https://1.1.1.1/ 2>&1 | tail -c 3)"
-  echo "a DoH query over the tunnel: $(curl -sS --max-time 8 -H "accept: application/dns-json" "https://1.1.1.1/dns-query?name=github.com&type=A" 2>&1 | head -c 90)"
-  echo "the resolver of the sandbox: $(head -n 3 /etc/resolv.conf | grep nameserver | tr "\n" " ")"
-' 2>/dev/null)"
-printf '%s\n' "$out" | sed 's/^/    /' | cut -c1-140
-if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
-
-log "verify"
-./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
-sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
-if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 60; fi
-
-log "the sign-in proxy"
-(
-  # The launcher's modules, with the settings its entry point would have made.
-  PROFILE_SERVICE="${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}" PROFILE_ACCOUNT="${AVS_PROFILE_ACCOUNT:-exit-profile}"
-  PROFILE_JSON="$AVS_PROFILE_JSON" IDLE_STOP=0
-  # shellcheck source=lib/secrets.sh
-  . lib/secrets.sh
-  # shellcheck source=lib/tunnel.sh
-  . lib/tunnel.sh
-  # shellcheck source=lib/login.sh
-  . lib/login.sh
-  trap - EXIT
-  load_profile
-  with_lock tunnel_create 1 || { echo "the tunnel with the proxy did not come up"; exit 1; }
-  got="$(curl -s --max-time 15 --socks5-hostname "127.0.0.1:$SOCKS_PORT" "$echo_url" || true)"
-  compose rm -sf tunnel >/dev/null 2>&1
-  rm -rf "$RUNDIR"
-  printf '%s' "$got"
-) > "$dir/proxy.out" 2> "$dir/proxy.err"
-got="$(cat "$dir/proxy.out")"
-if [ "$got" = "$WG_INSIDE" ]; then ok "through the proxy the outside world is shown $WG_INSIDE"; else bad "through the proxy got '${got:-nothing}': $(tail -n 1 "$dir/proxy.err")"; fi
-
-log "a wrong key: nothing comes up, and nothing leaves"
-jq --arg bad "$(wg_keypair | sed -n 's/^PublicKey: //p')" '.endpoint.peers[0].public_key = $bad' "$dir/profile.json" > "$dir/bad.json"
-out="$(AVS_PROFILE_JSON="$dir/bad.json" ./agent-vpn-sandbox shell codex -c "curl -s --max-time 8 $echo_url" 2> "$dir/bad.err")"; rc=$?
-if [ "$rc" -ne 0 ] && [ -z "$out" ]; then
-  ok "refused (exit $rc): $(grep -v '^#' "$dir/bad.err" | tail -n 1 | cut -c1-110)"
-else
-  bad "a wrong key: exit $rc, output '${out:-nothing}'"
+if wants session; then
+  log "a session: the outside world is shown the tunnel's inside address"
+  out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
+  if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
 fi
-if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]; then ok "nothing of the sandbox is left running"; else bad "something of the sandbox is left running"; fi
 
-log "test/launcher.sh"
-./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
-grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
-echo "  where its minutes went:"
-stages "$dir/launcher.log"
-if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
+if wants names; then
+  log "names resolve through the tunnel"
+  out="$(./agent-vpn-sandbox shell codex -c '
+    getent hosts github.com >/dev/null && echo "getent: resolved" || echo "getent: FAILED"
+    echo "the DoH server itself over the tunnel: HTTP $(curl -sS -o /dev/null -w "%{http_code}" --max-time 8 https://1.1.1.1/ 2>&1 | tail -c 3)"
+    echo "a DoH query over the tunnel: $(curl -sS --max-time 8 -H "accept: application/dns-json" "https://1.1.1.1/dns-query?name=github.com&type=A" 2>&1 | head -c 90)"
+    echo "the resolver of the sandbox: $(head -n 3 /etc/resolv.conf | grep nameserver | tr "\n" " ")"
+  ' 2>/dev/null)"
+  printf '%s\n' "$out" | sed 's/^/    /' | cut -c1-140
+  if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
+fi
 
-log "test/tool.sh"
-# On Docker Desktop the peer's forwarded traffic crosses the VM's own user-space
-# NAT on top of the peer's, and that NAT drops new flows for a while at times:
-# the downloads then time out while everything above passed. One more tunnel
-# usually is enough; on a Linux host, where the peer is the host, this does
-# not happen.
-./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$dir/tool.log"; then
-  say "the downloads through the peer failed; once more with a new tunnel"
+if wants verify; then
+  log "verify"
+  ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
+  sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
+  if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 60; fi
+fi
+
+if wants proxy; then
+  log "the sign-in proxy"
+  (
+    # The launcher's modules, with the settings its entry point would have made.
+    PROFILE_SERVICE="${AVS_PROFILE_SERVICE:-agent-vpn-sandbox}" PROFILE_ACCOUNT="${AVS_PROFILE_ACCOUNT:-exit-profile}"
+    PROFILE_JSON="$AVS_PROFILE_JSON" IDLE_STOP=0
+    # shellcheck source=lib/secrets.sh
+    . lib/secrets.sh
+    # shellcheck source=lib/tunnel.sh
+    . lib/tunnel.sh
+    # shellcheck source=lib/login.sh
+    . lib/login.sh
+    trap - EXIT
+    load_profile
+    with_lock tunnel_create 1 || { echo "the tunnel with the proxy did not come up"; exit 1; }
+    got="$(curl -s --max-time 15 --socks5-hostname "127.0.0.1:$SOCKS_PORT" "$echo_url" || true)"
+    compose rm -sf tunnel >/dev/null 2>&1
+    rm -rf "$RUNDIR"
+    printf '%s' "$got"
+  ) > "$dir/proxy.out" 2> "$dir/proxy.err"
+  got="$(cat "$dir/proxy.out")"
+  if [ "$got" = "$WG_INSIDE" ]; then ok "through the proxy the outside world is shown $WG_INSIDE"; else bad "through the proxy got '${got:-nothing}': $(tail -n 1 "$dir/proxy.err")"; fi
+fi
+
+if wants wrong-key; then
+  log "a wrong key: nothing comes up, and nothing leaves"
+  jq --arg bad "$(wg_keypair | sed -n 's/^PublicKey: //p')" '.endpoint.peers[0].public_key = $bad' "$dir/profile.json" > "$dir/bad.json"
+  out="$(AVS_PROFILE_JSON="$dir/bad.json" ./agent-vpn-sandbox shell codex -c "curl -s --max-time 8 $echo_url" 2> "$dir/bad.err")"; rc=$?
+  if [ "$rc" -ne 0 ] && [ -z "$out" ]; then
+    ok "refused (exit $rc): $(grep -v '^#' "$dir/bad.err" | tail -n 1 | cut -c1-110)"
+  else
+    bad "a wrong key: exit $rc, output '${out:-nothing}'"
+  fi
+  if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ]; then ok "nothing of the sandbox is left running"; else bad "something of the sandbox is left running"; fi
+fi
+
+if wants launcher; then
+  log "test/launcher.sh"
+  ./test/launcher.sh codex > "$dir/launcher.log" 2>&1; rc=$?
+  grep -E '^  (ok|FAIL)|^RESULT' "$dir/launcher.log" | tail -n 30
+  echo "  where its minutes went:"
+  stages "$dir/launcher.log"
+  if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
+fi
+
+if wants tool; then
+  log "test/tool.sh"
+  # On Docker Desktop the peer's forwarded traffic crosses the VM's own user-space
+  # NAT on top of the peer's, and that NAT drops new flows for a while at times:
+  # the downloads then time out while everything above passed. One more tunnel
+  # usually is enough; on a Linux host, where the peer is the host, this does
+  # not happen.
   ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+  if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$dir/tool.log"; then
+    say "the downloads through the peer failed; once more with a new tunnel"
+    ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+  fi
+  grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
+  if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 fi
-grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
-if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
 
 log "the end"
+not_run=""
+for s in $STAGES; do wants "$s" || not_run="$not_run $s"; done
+[ -z "$not_run" ] || echo "   not run here:$not_run"
 echo "CI: pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

@@ -20,10 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: shellcheck, the public audit, compose
+      - name: shellcheck, the public audit, compose, actionlint
         run: test/lint.sh
-      - name: actionlint
-        run: docker run --rm -v "$PWD:/repo" rhysd/actionlint:latest@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color /repo/.github/workflows/ci.yml
 
   profiles:
     name: profiles
@@ -43,15 +41,29 @@ jobs:
       - name: every image, from the files as they are
         run: test/build.sh
 
+  # Two jobs in parallel, each against a WireGuard peer of its own: the sandbox
+  # (a session, names, verify with the storm, the sign-in proxy, a wrong key,
+  # the tools a project needs), and the launcher test — the longer of the two.
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the netfilter modules of the firewall rule, as any Linux host would have them
+        run: sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables || true
+      - name: the sandbox end to end, against a WireGuard peer created for the test
+        run: test/ci.sh --skip launcher
+
+  e2e-launcher:
+    name: "e2e: launcher"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: the netfilter modules of the firewall rule, as any Linux host would have them
         run: sudo modprobe -a ip_tables ip6_tables iptable_filter ip6table_filter xt_owner xt_conntrack nf_tables || true
       - name: a git identity for the launcher test to carry
         run: git config --global user.name "ci" && git config --global user.email "ci@example.com"
-      - name: the sandbox end to end, against a WireGuard peer created for the test
-        run: test/ci.sh
+      - name: "the launcher: the life of the tunnel, what a crash leaves behind, a tool the user brings, a session from a terminal"
+        run: test/ci.sh --only launcher

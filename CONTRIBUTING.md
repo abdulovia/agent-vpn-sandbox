@@ -17,14 +17,14 @@ To run a session you need an exit server; to work on the code you do not — the
 
 | Command | What it needs | What it proves |
 |---|---|---|
-| `test/lint.sh` | Docker, or shellcheck | every shell script clean at shellcheck's strictest level; the public audit; compose accepts the files |
+| `test/lint.sh` | Docker, or shellcheck | every shell script clean at shellcheck's strictest level; the public audit; compose accepts the files; the workflows pass actionlint |
 | `test/profiles.sh` | Docker | every example profile renders to a config sing-box accepts, and the bad shapes are refused |
 | `test/build.sh` | Docker, the network | every image builds from the files as they are |
-| `test/ci.sh` | Docker, the network, about twenty minutes | the whole thing end to end against a WireGuard peer created for the test: a session shows the tunnel's address, `verify` passes, the sign-in proxy leaves through the tunnel, a wrong key fails closed, the launcher's life cycle, and the tools a project needs |
+| `test/ci.sh` | Docker, the network, about five minutes | the whole thing end to end against a WireGuard peer created for the test: a session shows the tunnel's address, `verify` passes, the sign-in proxy leaves through the tunnel, a wrong key fails closed, the launcher's life cycle, and the tools a project needs |
 | `test/launcher.sh`, `test/tool.sh`, `test/failures.sh`, `test/storm.sh` | an exit profile | the same against a real exit server |
 | `test/codex-sandbox.sh`, `test/codex-session.sh` | an exit profile; the second also an account | Codex CLI's own sandbox by effects; a real session, judged by effects |
 
-`test/ci.sh` runs the peer in a container where Docker Desktop is, on the host itself on Linux (with `sudo`). In CI it is the `e2e` job.
+`test/ci.sh` runs the peer in a container where Docker Desktop is, on the host itself on Linux (with `sudo`). Its stages have names (`session`, `names`, `verify`, `proxy`, `wrong-key`, `launcher`, `tool`), and `--only` or `--skip` chooses among them: in CI it is two jobs in parallel, `e2e` (`--skip launcher`) and `e2e: launcher` (`--only launcher`). Each stage says how long the one before it took.
 
 Nothing of the sandbox keeps running after a test: each script ends with a teardown, however it ends.
 
