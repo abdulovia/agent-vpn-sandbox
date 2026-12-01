@@ -15,6 +15,7 @@ x-exit: &exit            # the address the outside world must see; the echo
   AVS_ECHO_V4: ${AVS_ECHO_V4:-}
   AVS_ECHO_V6: ${AVS_ECHO_V6:-}
   AVS_ECHO_NEED: ${AVS_ECHO_NEED:-}
+  AVS_ECHO_TIMEOUT: ${AVS_ECHO_TIMEOUT:-}   # seconds per echo request; 6 unless the e2e shortens it
   AVS_EXIT_HOST: ${AVS_EXIT_HOST:-}
   AVS_EXIT_PORT: ${AVS_EXIT_PORT:-443}
 
@@ -108,10 +109,12 @@ services:
       - tunnel_profile
     healthcheck:
       test: ["CMD", "/usr/local/bin/healthcheck.sh"]
-      interval: 30s
+      # Every 30 seconds, and given 20 seconds to come up; the e2e shortens
+      # both (AVS_HEALTH_INTERVAL, AVS_HEALTH_START).
+      interval: ${AVS_HEALTH_INTERVAL:-30s}
       timeout: 30s
       retries: 2
-      start_period: 20s
+      start_period: ${AVS_HEALTH_START:-20s}
       start_interval: 1s
     restart: "no"
 

@@ -153,8 +153,8 @@ if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a changed profile is not app
 
 docker exec "$TUNNEL" avs-iptables -I OUTPUT 1 -d "$HOST_IP" -j DROP
 if wait_for 180 'test "$(health)" = unhealthy'; then ok "the tunnel became unhealthy (the exit server dropped inside the namespace)"; else bad "the tunnel did not become unhealthy"; fi
-msg=$(failing_launch true)
-if printf '%s' "$msg" | grep -q "did not confirm its exit" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
+msg=$(failing_launch true AVS_TUNNEL_WAIT=10)
+if printf '%s' "$msg" | grep -q "did not confirm its exit within 10 s" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
   ok "a launch under an unhealthy tunnel waits, then fails, and leaves the tunnel and the session alone"
 else
   bad "under an unhealthy tunnel: ${msg:-no failure}; tunnel same: $([ "$(tid)" = "$id0" ] && echo yes || echo no)"
@@ -165,7 +165,8 @@ if healthy; then ok "the tunnel recovered"; else bad "the tunnel did not recover
 docker rm -f "$A" >/dev/null 2>&1
 if wait_for 90 'test -z "$(tid)"'; then ok "the tunnel went away with its last session"; else bad "the tunnel stayed after the last session"; fi
 
-( export AVS_PROFILE_JSON="$mod"; "$CS" shell "$TOOL" -c 'sleep 20' </dev/null >/dev/null 2>&1 ) &
+# The session only has to outlive the look at the tunnel's label below.
+( export AVS_PROFILE_JSON="$mod"; "$CS" shell "$TOOL" -c 'sleep 10' </dev/null >/dev/null 2>&1 ) &
 pidmod=$!; launchers+=("$pidmod")
 healthy || bad "the tunnel with the changed profile did not become healthy"
 want="$($SHA256 "$mod" | awk '{print $1}')"
@@ -222,8 +223,8 @@ kill -9 "$pid" 2>/dev/null
 sleep 3
 if [ "$(tid)" = "$idC" ]; then ok "SIGKILL of the launcher leaves the tunnel and the session running (fail-closed, not dead)"; else bad "after SIGKILL of the launcher the tunnel is gone"; fi
 docker rm -f "$C" >/dev/null 2>&1
-log "  waiting two minutes for the leftover tunnel to count as old"
-sleep 125
+log "  waiting for the leftover tunnel to count as old ($((${AVS_STALE_AFTER:-120} + 5)) s)"
+sleep "$((${AVS_STALE_AFTER:-120} + 5))"
 stale=$(mktemp -d "${TMPDIR%/}/avs.XXXXXX"); touch -t 202001010000 "$stale"
 msg=$(failing_launch true)
 if [ -z "$msg" ] && [ "$(tid)" != "$idC" ]; then ok "an old tunnel without sessions is replaced"; else bad "an old tunnel without sessions: $msg"; fi

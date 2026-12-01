@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 - The example of a tool the user brings is Qwen Code: OpenCode became a built-in, and the four READMEs and `docs/tools.md` point at the new example; the translated READMEs have OpenCode's row.
+- The e2e is shorter and says where its minutes go. The interval of the tunnel's healthcheck (`AVS_HEALTH_INTERVAL`) and the age after which a tunnel without sessions is replaced (`AVS_STALE_AFTER`) can be shortened by a test; the defaults are as before, 30 s and 120 s. Seven of the e2e's ten minutes were `test/launcher.sh` waiting on them (#29).
 
 ### Fixed
 - A session or a sign-in started from a terminal: the launcher stopped at once with `tty[@]: unbound variable` on macOS, whose `/bin/bash` is 3.2 and treats an empty array as unset. None of the tests saw it, as they run the launcher without a terminal; the lint now refuses an array that is emptied somewhere and expanded without the guard.
