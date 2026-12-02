@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**在 Docker 沙箱里运行 AI 编程代理——Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI、OpenCode、Amp，或任何其他 CLI——沙箱通往网络的唯一出口是你自己的 VPN 服务器。** 故障即断：隧道一旦掉线，沙箱就没有网络，任何流量都不会回退到你的真实 IP 地址——IP 泄漏在这里无路可走。
+**在 Docker 沙箱里运行 AI 编程代理——Claude Code、Codex CLI、Gemini CLI、GitHub Copilot CLI、OpenCode、Amp、Goose，或任何其他 CLI——沙箱通往网络的唯一出口是你自己的 VPN 服务器。** 故障即断：隧道一旦掉线，沙箱就没有网络，任何流量都不会回退到你的真实 IP 地址——IP 泄漏在这里无路可走。
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -93,6 +93,7 @@ cd ~/code/my-project && avs claude  # 项目就是当前目录
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`：设备码 | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 | Amp | `avs amp` | `avs exec amp "…"` | `avs login amp`：它打印自己的页面并接受页面给出的代码；页面在走代理的浏览器里打开 | — |
+| Goose | `avs goose` | `avs exec goose "…"` | `avs login goose`：在它自己的提示里输入提供商和密钥；提供商的登录页面由你手动在走代理的浏览器里打开 | — |
 
 任何其他 CLI 只差一个小文件：[`avs tools add`](examples/tools/qwen-code.sh)。内置的工具从 lockfile 安装，不运行安装脚本；[docs/tools.md](docs/tools.md) 列出各字段和每个工具的取舍。
 

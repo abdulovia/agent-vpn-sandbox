@@ -1,6 +1,6 @@
 # Tools
 
-A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
+A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, Goose, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
 
 ## The definition
 
@@ -29,6 +29,7 @@ A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, G
 | **GitHub Copilot CLI** (`copilot`) | From the package's lockfile (`tools/copilot/package.json`), without scripts. Updates are disabled: the version is the lockfile's. | `copilot login --device-code`: a device code entered on a page, opened in the proxied browser. A fine-grained token with the "Copilot Requests" permission works too (`COPILOT_GITHUB_TOKEN`). | `~/.copilot` | — |
 | **OpenCode** (`opencode`) | From the package's lockfile (`tools/opencode/package.json`), without scripts. The command is linked to the platform package's binary. | `opencode auth login` | `~/.config/opencode`, `~/.local/share/opencode` | — |
 | **Amp** (`amp`) | From the package's lockfile (`tools/amp/package.json`), without scripts. The postinstall only links the binary of the platform's package over a placeholder, so the Dockerfile links that binary directly. The check for a newer version, which would install it in place, is off (`AMP_SKIP_UPDATE_CHECK=1`). | `amp login`: it prints its page — with a token of its own in the URL — and takes the code the page shows back, or listens for the page's callback on one of ten ports, published for the sign-in. Not tried end to end: that needs an account. | `~/.config/amp`, `~/.local/share/amp` (the account is in `secrets.json`) | — |
+| **Goose** (`goose`) | From the package's lockfile (`tools/goose/package.json`), without scripts — its packages have none. The command is linked to the platform package's binary. No keyring daemon here, so its secrets go to a file in its home (`GOOSE_DISABLE_KEYRING=1`); its telemetry is off (`GOOSE_TELEMETRY_OFF=1`). It writes a log file under its home at every start, and fetches a catalogue of models in the background. | `goose configure`: the provider and its key are entered in its own prompt; some providers sign in with a device code, and the one through OpenRouter listens for its page's callback on port 3000, published for the sign-in. A provider whose sign-in listens on a port of its own choosing cannot receive the callback here: use a key with those. Not tried end to end: that needs an account. | `~/.config/goose` (the key is in `secrets.yaml`) | — |
 
 The tools' versions are in their lockfiles; [Dependabot](https://github.com/abdulovia/agent-vpn-sandbox/blob/main/.github/dependabot.yml) proposes updates.
 

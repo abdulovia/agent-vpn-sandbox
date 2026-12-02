@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - Amp as a built-in tool (#3): from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64. `avs login amp` runs `amp login`, which prints its own page and takes the code the page shows back, or listens for the page's callback on one of ten ports, published for the sign-in. The sign-in was not tried end to end: that needs an account. `avs exec amp "…"` runs `amp -x --dangerously-allow-all`: in execute mode Amp holds back any command outside its allowlist for an approval that nobody can give, and the container is the fence.
+- Goose as a built-in tool (#3): from its lockfile, without install scripts — its packages have none — the command linked to the platform package's binary; on Linux arm64 and x64. Its secrets go to a file in its home, as there is no keyring daemon in the container, and its telemetry is off. `avs login goose` runs `goose configure`, where the provider and its key are entered; the sign-in through OpenRouter listens for its callback on port 3000, published for the sign-in, and providers whose sign-in picks a port of its own cannot receive theirs here. Not tried end to end: that needs an account.
 
 ### Changed
 - A bare `avs` still starts Claude Code. The fallback was "the first built-in by name", and Amp sorts before Claude Code; it is named now.

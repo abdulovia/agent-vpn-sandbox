@@ -179,6 +179,15 @@ services:
         BASE_TAG: ${AVS_BASE_TAG:?}
     image: avs/amp:${AVS_AMP_TAG:?}
 
+  goose:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/goose/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/goose:${AVS_GOOSE_TAG:?}
+
 secrets:
   tunnel_profile:
     file: ${AVS_PROFILE_FILE:?}

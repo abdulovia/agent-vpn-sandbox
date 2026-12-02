@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
+**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, Goose или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -93,6 +93,7 @@ cd ~/code/my-project && avs claude  # проект — это текущий к�
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: код устройства | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 | Amp | `avs amp` | `avs exec amp "…"` | `avs login amp`: печатает свою страницу и принимает код с неё; страница открывается в браузере через прокси | — |
+| Goose | `avs goose` | `avs exec goose "…"` | `avs login goose`: провайдер и его ключ вводятся в собственном диалоге; страница входа провайдера открывается в браузере через прокси вручную | — |
 
 Любой другой CLI — один небольшой файл: [`avs tools add`](examples/tools/qwen-code.sh). Встроенные ставятся из lockfile без install-скриптов; поля и компромиссы каждого — в [docs/tools.md](docs/tools.md).
 
