@@ -23,6 +23,8 @@ To run a session you need an exit server; to work on the code you do not — the
 | `test/ci.sh` | Docker, the network, about five minutes | the whole thing end to end against a WireGuard peer created for the test: a session shows the tunnel's address, `verify` passes, Claude Code's own sandbox can be enabled, the sign-in proxy leaves through the tunnel, a wrong key fails closed, the launcher's life cycle, and the tools a project needs |
 | `test/launcher.sh`, `test/tool.sh`, `test/sandbox.sh`, `test/failures.sh`, `test/storm.sh` | an exit profile | the same against a real exit server |
 | `test/codex-sandbox.sh`, `test/codex-session.sh` | an exit profile; the second also an account | Codex CLI's own sandbox by effects; a real session, judged by effects |
+| `go test ./...` | Go | the launcher in Go: its pure parts — the fingerprints of the images, the profile, a tool's definition |
+| `test/parity.sh` | Go, Docker, an exit profile | the Go launcher and the shell one print the same `status`, `doctor` and `down`, byte for byte, from the same checkout |
 
 `test/ci.sh` runs the peer in a container where Docker Desktop is, on the host itself on Linux (with `sudo`). Its stages have names (`session`, `names`, `verify`, `claude-sandbox`, `proxy`, `wrong-key`, `launcher`, `tool`), and `--only` or `--skip` chooses among them: in CI it is two jobs in parallel, `e2e` (`--skip launcher`) and `e2e: launcher` (`--only launcher`). Each stage says how long the one before it took. `test/sandbox.sh TOOL` is what the `claude-sandbox` stage runs: `test/tools/<tool>.sh` over a tunnel of its own, for a tool the `verify` stage does not cover.
 
@@ -34,14 +36,15 @@ Nothing of the sandbox keeps running after a test: each script ends with a teard
 - **No secrets, no personal data, no vendor emphasis.** `test/audit-public.sh` runs in CI and fails on a home path, a public address, a key, or a company's name outside the tools' own files. Never commit a profile, an address of your own, or a capture.
 - **Images are built from lockfiles without install scripts**, base images pinned by digest. A tool that needs otherwise says so in its definition.
 - **bash 3.2** is the floor for the launcher (what macOS ships): no `mapfile`, no associative arrays, `${arr[@]+"${arr[@]}"}` for arrays that may be empty. Shellcheck enforces the rest.
-- **Commit messages** name the part and say what changed: `tunnel: …`, `launcher: …`, `tools: …`, `test: …`, `docs: …`, `ci: …`. One change per commit.
+- **The launcher is moving to Go.** [The decision record](docs/decisions/0001-the-launcher-in-go.md) says why and in what order. From it on, `agent-vpn-sandbox` and `lib/` take fixes only: a new command is written in Go (`cmd/avs-go`, `internal/launcher/`) and keeps the shell launcher's contract — the same files, the `AVS_*` variables, the names and the tags of the images — which `test/parity.sh` holds. The Go stays idiomatic and small, on the standard library until a step needs more. The images and their entry points are not frozen: they are not the launcher.
+- **Commit messages** name the part and say what changed: `tunnel: …`, `launcher: …`, `go: …`, `tools: …`, `test: …`, `docs: …`, `ci: …`. One change per commit.
 - **English** in code and comments, with the why next to the what. The README is translated ([below](#documentation)); the code is not.
 
 ## Pull requests
 
 1. Open an issue first for anything larger than a fix: the design is small, and a change in it is worth a word before the code.
 2. Fork, branch from `main`, make your change with its test.
-3. `test/lint.sh` must pass locally; CI runs lint, the profiles, the build and the end to end.
+3. `test/lint.sh` must pass locally; CI runs lint, the profiles, the Go module, the build and the end to end.
 4. The pull request template asks what the change is for and how you know it works.
 
 ## Adding things

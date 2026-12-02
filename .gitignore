@@ -7,4 +7,6 @@ test/scratch/
 *.pcap
 *.log
 .DS_Store
+# The Go launcher, built in the checkout (`go build ./cmd/avs-go`, test/parity.sh).
+/avs-go
 __pycache__/

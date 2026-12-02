@@ -7,6 +7,7 @@ The short version is in the README. This is the long one: what each piece does, 
 | Piece | What it is |
 |---|---|
 | `agent-vpn-sandbox` | the launcher: a bash script and nine modules in `lib/`. Runs on the host. |
+| `cmd/avs-go`, `internal/launcher/` | the launcher in Go, beside the shell one: `status`, `doctor` and `down` today, with the shell launcher's output from the same files ([the decision](decisions/0001-the-launcher-in-go.md)). `test/parity.sh` holds the two equal. |
 | `compose.yaml` | two services in one network namespace: `tunnel`, and one per tool. |
 | `tunnel/` | the tunnel image: Alpine, sing-box, iptables. |
 | `base/` | the base image every tool is built from: Debian with the toolchains an agent needs, and the entrypoint with the gate. |
@@ -142,3 +143,5 @@ The launcher is bash 3.2 (what macOS ships) with no bashisms of later versions. 
 - notifications: `osascript`, `notify-send`, or none.
 
 The Linux path is exercised in CI on Ubuntu, where the whole suite runs against a WireGuard peer created for the test ([test/ci.sh](../test/ci.sh)).
+
+These are the shell's differences, and they are what the launcher in Go does away with, one command at a time: [the decision record](decisions/0001-the-launcher-in-go.md) lists them and the order of the move.
