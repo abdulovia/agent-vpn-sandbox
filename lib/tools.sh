@@ -82,9 +82,12 @@ tool_ids() { # every tool, by name (an id is unique: `tools add` refuses a built
   { local d; for d in "$ROOT"/tools/*/; do [ -f "${d}tool.sh" ] && basename "$d"; done; user_tool_ids; } | sort
 }
 
-# The tool a bare `avs` starts: AVS_TOOL, else the first built-in by name.
+# The tool a bare `avs` starts: AVS_TOOL, else Claude Code. Named, not "the
+# first built-in by name" any more: Amp sorts before Claude Code, and a bare
+# `avs` keeps starting what it started.
+DEFAULT_TOOL=claude
 default_tool() {
-  if [ -n "${TOOL:-}" ]; then echo "$TOOL"; else tool_ids | head -n 1; fi
+  if [ -n "${TOOL:-}" ]; then echo "$TOOL"; else echo "$DEFAULT_TOOL"; fi
 }
 
 is_tool() { [ -f "$ROOT/tools/$1/tool.sh" ] || [ -f "$ROOT/tools.d/$1.sh" ]; }

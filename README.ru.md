@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
+**Запускайте AI-агентов для кодинга — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp или любой другой CLI — в песочнице Docker, единственный выход из которой — ваш собственный VPN-сервер.** Отказобезопасно: если туннель лежит, у песочницы нет сети, и ничего не уходит с вашего реального IP-адреса — утечке IP здесь просто не по какому пути.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -92,10 +92,11 @@ cd ~/code/my-project && avs claude  # проект — это текущий к�
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | API-ключ в `~/.gemini/.env` или аккаунт Google | её собственная песочница требует Docker или Podman: внутри забором служит контейнер |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: код устройства | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
+| Amp | `avs amp` | `avs exec amp "…"` | `avs login amp`: печатает свою страницу и принимает код с неё; страница открывается в браузере через прокси | — |
 
 Любой другой CLI — один небольшой файл: [`avs tools add`](examples/tools/qwen-code.sh). Встроенные ставятся из lockfile без install-скриптов; поля и компромиссы каждого — в [docs/tools.md](docs/tools.md).
 
-Инструмент, который запускает голая команда `avs`, задаёт `AVS_TOOL` в `avs.env`; иначе — первый встроенный по алфавиту.
+Инструмент, который запускает голая команда `avs`, задаёт `AVS_TOOL` в `avs.env`; иначе — Claude Code.
 
 ## Серверы выхода
 

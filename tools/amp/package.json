@@ -1,0 +1,8 @@
+{
+  "name": "avs-tool-amp",
+  "private": true,
+  "description": "Amp for its tool image; versions and integrity live in package-lock.json",
+  "dependencies": {
+    "@ampcode/cli": "0.0.1796198443-gbbc998"
+  }
+}
