@@ -165,9 +165,24 @@ cmd_upgrade() {
   cmd_verify
 }
 
+# The containers of the project, by their label — what a stop goes by.
+project_containers() { docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"; }
+remove_project_containers() {
+  local ids
+  ids="$(project_containers)"
+  # A list of ids: meant to be split.
+  # shellcheck disable=SC2086
+  [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1 || true
+}
+
 cmd_down() {
   docker_ok
+  compose_stand_ins
   compose down --remove-orphans >/dev/null 2>&1 || true
+  # Whatever compose could parse, the containers go; and it is by looking at
+  # them that the sandbox is called down, not by the command having returned.
+  remove_project_containers
+  [ -z "$(project_containers)" ] || die "the sandbox is not down: a container of the project is still there — 'docker ps -a --filter label=com.docker.compose.project=$PROJECT'"
   rm -rf "$RUNDIR"
   echo "The sandbox is down: containers removed; images and the home volume kept."
 }
@@ -175,7 +190,9 @@ cmd_down() {
 cmd_uninstall() {
   docker_ok
   local v t
+  compose_stand_ins
   compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  remove_project_containers
   docker rmi "avs/tunnel:$TUNNEL_TAG" "avs/base:$BASE_TAG" >/dev/null 2>&1 || true
   for t in $(tool_ids); do docker rmi "$(tool_image "$t")" >/dev/null 2>&1 || true; done
   for v in $(docker volume ls -q | grep "^$PROJECT-"); do docker volume rm "$v" >/dev/null 2>&1 || true; done

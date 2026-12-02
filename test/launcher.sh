@@ -226,6 +226,22 @@ fi
 docker volume rm avs-home-toy >/dev/null 2>&1
 rm -f "$WS/toy.sh"
 
+log "'avs down' from a person's shell, without the profile's values in the environment"
+# compose.yaml asks for the exit's address and the profile's file even to take
+# everything down, and the tests export them to every launcher they start — so
+# `down`, the one command that does not load the profile first, was never seen
+# saying the sandbox was down while it ran. A person's shell has none of them.
+start_session 'sleep 300' >/dev/null || bad "no session for the 'down' check"
+healthy || bad "no healthy tunnel (the 'down' check)"
+out="$(as_a_person "$CS" down 2>&1 </dev/null)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && printf '%s' "$out" | grep -q '^The sandbox is down'; then
+  ok "'avs down' takes the tunnel and the session down, with none of the profile's values in the environment"
+else
+  bad "avs down as a person (exit $rc): $(printf '%s' "$out" | tail -n 1); tunnel $([ -n "$(tid)" ] && echo 'still there' || echo gone), sessions $(oneoffs | wc -l | tr -d ' ')"
+  ids=$(oneoffs); [ -n "$ids" ] && docker rm -f $ids >/dev/null 2>&1
+  sb_compose down --remove-orphans >/dev/null 2>&1 || true
+fi
+
 log "what a crash leaves behind"
 sb_tunnel_up >/dev/null 2>&1; idA=$(tid)
 docker stop "$TUNNEL" >/dev/null 2>&1

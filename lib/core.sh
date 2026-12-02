@@ -110,6 +110,14 @@ compose() {
   docker compose --project-directory "$ROOT" "${files[@]}" "$@"
 }
 
+# compose.yaml asks for the exit's address and the profile's file for every
+# command, taking everything down included. A stop must not depend on the
+# profile being readable: where the real values are not in the environment,
+# compose gets stand-ins — nothing is started by the commands that need them.
+compose_stand_ins() {
+  export AVS_PROFILE_FILE="${AVS_PROFILE_FILE:-/dev/null}" AVS_PROFILE_SHA="${AVS_PROFILE_SHA:-none}" AVS_EXPECT_V4="${AVS_EXPECT_V4:-203.0.113.1}"
+}
+
 # What the launcher itself needs on the host.
 host_tools_ok() {
   local t
