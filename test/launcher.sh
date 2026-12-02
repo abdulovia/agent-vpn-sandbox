@@ -196,6 +196,14 @@ if ! docker volume inspect "$PROJECT-home" >/dev/null 2>&1; then
 fi
 "$CS" tools add "$WS/toy.sh" >/dev/null 2>&1
 for img in $(docker images --format '{{.Repository}}:{{.Tag}}' avs/toy); do docker rmi -f "$img" >/dev/null 2>&1; done
+# A tool's definition is read on its own: a field its file does not set stays
+# unset, whoever was loaded before it — what copies a tool's account into its own
+# home volume takes what TOOL_STATE names. The TOOL_* variables after
+# `tool_load toy` are the same ones as after it alone.
+another="$(tool_load "$TOOL"; tool_load toy; printf '%s\n' "${!TOOL_@}" | sort)"
+alone="$(tool_load toy; printf '%s\n' "${!TOOL_@}" | sort)"
+if [ -n "$alone" ] && [ "$another" = "$alone" ]; then ok "a tool's definition inherits nothing from the tool loaded before it"
+else bad "fields of $TOOL are still set after loading the toy tool: $(comm -13 <(printf '%s\n' "$alone") <(printf '%s\n' "$another") | tr '\n' ' ')"; fi
 out=$(cd "$WS" && as_a_person "$CS" shell toy -c 'toy && [ ! -e "$HOME/.avs-from-codex" ] && echo "a home of its own"' 2>&1 </dev/null); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0' && printf '%s' "$out" | grep -qx 'a home of its own'; then
   ok "built on its first run, the tool answers in its image, and its home volume is not $TOOL's"

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+- The tunnel image is named by everything it is built from. Its tag was the fingerprint of three files — the Dockerfile, the entrypoint and the egress check — while the image is also built from the wrapper that picks the iptables backend and from the two lists of the kinds of outbound and endpoint, so a change to one of those three alone left every computer with the old tunnel image. The tag changes once for everyone; the image is rebuilt from cached layers in seconds. `test/lint.sh` now holds the list of each image against the COPY lines of its Dockerfile, and refuses a tool whose Dockerfile copies from outside its own directory, so that the next file copied in is not left out (#41).
+- A tool's definition no longer inherits the tool loaded before it. `tool_load` read the file over the fields that were still set, so a field the file leaves out — as the example of a tool the user brings leaves out its sign-in, having none — was the other tool's: its sign-in command, its page, the files of its account. Only `avs tools list` loads more than one tool in a run, and it reads the two fields every tool sets, so nothing was affected yet; with one home volume per tool it was one new command away from copying another tool's account into a new volume, as that copy takes what `TOOL_STATE` names. A definition is read now as if it were the only one, and `test/launcher.sh` checks it (#42).
+
 ## [0.2.0] — 2026-12-02
 
 ### Added

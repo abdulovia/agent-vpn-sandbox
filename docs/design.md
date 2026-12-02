@@ -92,9 +92,11 @@ The agent's commits carry the host's git identity: the launcher reads `user.name
 
 Every image is tagged with a fingerprint of what goes into it, so a changed lockfile, pin or script means a new image and an old one is never reused by mistake:
 
-- `avs/tunnel`: its Dockerfile, entrypoint, and the egress check;
+- `avs/tunnel`: its Dockerfile and every file the Dockerfile copies from the checkout — the entrypoint, the wrapper that picks the iptables backend, the egress check, and the two lists of the kinds of outbound and endpoint;
 - `avs/base`: its Dockerfile, entrypoint, and the egress check;
-- `avs/<tool>`: the base tag and every file of the tool's directory (or, for a user's tool, its one file).
+- `avs/<tool>`: the base tag and every file of the tool's directory (or, for a user's tool, its one file); a tool's Dockerfile copies from that directory and nowhere else.
+
+The lint holds the first two lists against the COPY lines of their Dockerfiles, so that the next file copied into an image is not left out of its tag.
 
 Base images are pinned by digest. The built-in tools come from lockfiles with the integrity npm recorded, installed with `npm ci --ignore-scripts`: no install script of any package runs at build time. Where a tool's postinstall does matter (Claude Code copies its platform's binary over a placeholder; OpenCode does the same), the Dockerfile links the binary directly, or — for a user's tool — the definition file says that scripts are allowed and why ([tools.md](tools.md)).
 
