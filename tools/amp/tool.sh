@@ -1,0 +1,9 @@
+TOOL_NAME="Amp"
+TOOL_BIN="amp"
+TOOL_EXEC="amp -x --dangerously-allow-all"   # `avs exec amp "…"`: execute mode, and no command of its own held back for an approval nobody can give
+TOOL_LOGIN="amp login"                       # `avs login amp`: prints its page, with a token of its own in the URL, and takes the code the page shows back — or the page calls back on one of the ports below
+TOOL_LOGIN_URL=""                            # the tool prints its own URL
+TOOL_LOGIN_PORTS="35789 35790 35791 35792 35793 35794 35795 35796 35797 35798"   # where the sign-in listens for its page's callback: the first free one of these
+TOOL_STATE="/home/dev/.config/amp /home/dev/.local/share/amp"   # `avs auth export amp`: the account is in secrets.json
+TOOL_CONFIG="/home/dev/.config/amp/settings.json"
+TOOL_SIGNED_IN='test -s /home/dev/.local/share/amp/secrets.json'

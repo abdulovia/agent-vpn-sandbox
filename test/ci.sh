@@ -217,20 +217,29 @@ if wants launcher; then
   if [ "$rc" -eq 0 ]; then ok "test/launcher.sh"; else bad "test/launcher.sh (exit $rc)"; why "$dir/launcher.log" 60; fi
 fi
 
-if wants tool; then
-  log "test/tool.sh"
-  # On Docker Desktop the peer's forwarded traffic crosses the VM's own user-space
-  # NAT on top of the peer's, and that NAT drops new flows for a while at times:
-  # the downloads then time out while everything above passed. One more tunnel
-  # usually is enough; on a Linux host, where the peer is the host, this does
-  # not happen.
-  ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
-  if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$dir/tool.log"; then
-    say "the downloads through the peer failed; once more with a new tunnel"
-    ./test/tool.sh codex > "$dir/tool.log" 2>&1; rc=$?
+# test/tool.sh for one tool; once more with a new tunnel if the peer's NAT
+# dropped the downloads. On Docker Desktop the peer's forwarded traffic crosses
+# the VM's own user-space NAT on top of the peer's, and that NAT drops new flows
+# for a while at times: the downloads then time out while everything above
+# passed. One more tunnel usually is enough; on a Linux host, where the peer is
+# the host, this does not happen.
+tool_stage() { # TOOL
+  local logf="$dir/tool-$1.log" rc
+  ./test/tool.sh "$1" > "$logf" 2>&1; rc=$?
+  if [ "$rc" -ne 0 ] && grep -q "through the tunnel" "$logf"; then
+    say "the downloads of $1 through the peer failed; once more with a new tunnel"
+    ./test/tool.sh "$1" > "$logf" 2>&1; rc=$?
   fi
-  grep -E '^  (ok|FAIL)|^RESULT' "$dir/tool.log" | tail -n 14
-  if [ "$rc" -eq 0 ]; then ok "test/tool.sh"; else bad "test/tool.sh (exit $rc)"; why "$dir/tool.log" 30; fi
+  grep -E '^  (ok|FAIL)|^RESULT' "$logf" | tail -n 14
+  if [ "$rc" -eq 0 ]; then ok "test/tool.sh $1"; else bad "test/tool.sh $1 (exit $rc)"; why "$logf" 30; fi
+}
+
+if wants tool; then
+  # Which tools: codex, or AVS_CI_TOOLS as a list. A new built-in is tried by
+  # hand with it, on the machines at hand; CI builds every image for the rest.
+  tools="$(printf '%s' "${AVS_CI_TOOLS:-codex}" | tr ',' ' ')"
+  log "test/tool.sh: $tools"
+  for t in $tools; do tool_stage "$t"; done
 fi
 
 log "the end"

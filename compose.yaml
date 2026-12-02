@@ -170,6 +170,15 @@ services:
         BASE_TAG: ${AVS_BASE_TAG:?}
     image: avs/copilot:${AVS_COPILOT_TAG:?}
 
+  amp:
+    <<: *tool
+    build:
+      context: .
+      dockerfile: tools/amp/Dockerfile
+      args:
+        BASE_TAG: ${AVS_BASE_TAG:?}
+    image: avs/amp:${AVS_AMP_TAG:?}
+
 secrets:
   tunnel_profile:
     file: ${AVS_PROFILE_FILE:?}

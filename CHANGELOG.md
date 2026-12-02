@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Amp as a built-in tool (#3): from its lockfile, without install scripts, the command linked to the platform package's binary; on Linux arm64 and x64. `avs login amp` runs `amp login`, which prints its own page and takes the code the page shows back, or listens for the page's callback on one of ten ports, published for the sign-in. The sign-in was not tried end to end: that needs an account. `avs exec amp "…"` runs `amp -x --dangerously-allow-all`: in execute mode Amp holds back any command outside its allowlist for an approval that nobody can give, and the container is the fence.
+
+### Changed
+- A bare `avs` still starts Claude Code. The fallback was "the first built-in by name", and Amp sorts before Claude Code; it is named now.
+- The `tool` stage of `test/ci.sh` takes the tools to run as `AVS_CI_TOOLS`, a comma-separated list — `codex` by default.
+
 ### Fixed
 - The tunnel image is named by everything it is built from. Its tag was the fingerprint of three files — the Dockerfile, the entrypoint and the egress check — while the image is also built from the wrapper that picks the iptables backend and from the two lists of the kinds of outbound and endpoint, so a change to one of those three alone left every computer with the old tunnel image. The tag changes once for everyone; the image is rebuilt from cached layers in seconds. `test/lint.sh` now holds the list of each image against the COPY lines of its Dockerfile, and refuses a tool whose Dockerfile copies from outside its own directory, so that the next file copied in is not left out (#41).
 - A tool's definition no longer inherits the tool loaded before it. `tool_load` read the file over the fields that were still set, so a field the file leaves out — as the example of a tool the user brings leaves out its sign-in, having none — was the other tool's: its sign-in command, its page, the files of its account. Only `avs tools list` loads more than one tool in a run, and it reads the two fields every tool sets, so nothing was affected yet; with one home volume per tool it was one new command away from copying another tool's account into a new volume, as that copy takes what `TOOL_STATE` names. A definition is read now as if it were the only one, and `test/launcher.sh` checks it (#42).

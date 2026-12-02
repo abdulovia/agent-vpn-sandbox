@@ -30,3 +30,7 @@ updates:
     directory: /tools/opencode
     schedule:
       interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/amp
+    schedule:
+      interval: monthly

@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Run AI coding agents — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, or any other CLI — in a Docker sandbox whose only way out is your own VPN server.** Fail-closed: if the tunnel is down, the sandbox has no network, and nothing falls back to your real IP address — an IP leak has no path here.
+**Run AI coding agents — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, or any other CLI — in a Docker sandbox whose only way out is your own VPN server.** Fail-closed: if the tunnel is down, the sandbox has no network, and nothing falls back to your real IP address — an IP leak has no path here.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -90,10 +90,11 @@ For every other protocol the second part is `"outbound"` with a sing-box outboun
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | an API key in `~/.gemini/.env`, or a Google account | needs Docker or Podman of its own: the container is the fence |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: a device code | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
+| Amp | `avs amp` | `avs exec amp "…"` | `avs login amp`: it prints its page and takes the code the page shows back; the page goes into the proxied browser | — |
 
 Any other CLI is one small file away: [`avs tools add`](examples/tools/qwen-code.sh). The built-in ones are installed from lockfiles without install scripts; [docs/tools.md](docs/tools.md) lists the fields and the trade-offs of each.
 
-The tool a bare `avs` starts is `AVS_TOOL` in `avs.env`, else the first built-in by name.
+The tool a bare `avs` starts is `AVS_TOOL` in `avs.env`, else Claude Code.
 
 ## Exit servers
 

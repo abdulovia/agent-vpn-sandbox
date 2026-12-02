@@ -1,6 +1,6 @@
 # Tools
 
-A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
+A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, and any CLI a user adds. To the launcher a tool is a small file with a few variables; to Docker it is an image built from the base image.
 
 ## The definition
 
@@ -28,6 +28,7 @@ A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, G
 | **Gemini CLI** (`gemini`) | From the package's lockfile (`tools/gemini/package.json`), without scripts. | An API key: `GEMINI_API_KEY=…` in `~/.gemini/.env`, written from a shell inside the sandbox (`avs shell gemini`). Or a Google account: `avs login gemini` runs the CLI with `NO_BROWSER=true`, which prints the URL; the callback port is published for it. | `~/.gemini` | Its optional sandbox needs Docker or Podman of its own; inside, the container is the fence. |
 | **GitHub Copilot CLI** (`copilot`) | From the package's lockfile (`tools/copilot/package.json`), without scripts. Updates are disabled: the version is the lockfile's. | `copilot login --device-code`: a device code entered on a page, opened in the proxied browser. A fine-grained token with the "Copilot Requests" permission works too (`COPILOT_GITHUB_TOKEN`). | `~/.copilot` | — |
 | **OpenCode** (`opencode`) | From the package's lockfile (`tools/opencode/package.json`), without scripts. The command is linked to the platform package's binary. | `opencode auth login` | `~/.config/opencode`, `~/.local/share/opencode` | — |
+| **Amp** (`amp`) | From the package's lockfile (`tools/amp/package.json`), without scripts. The postinstall only links the binary of the platform's package over a placeholder, so the Dockerfile links that binary directly. The check for a newer version, which would install it in place, is off (`AMP_SKIP_UPDATE_CHECK=1`). | `amp login`: it prints its page — with a token of its own in the URL — and takes the code the page shows back, or listens for the page's callback on one of ten ports, published for the sign-in. Not tried end to end: that needs an account. | `~/.config/amp`, `~/.local/share/amp` (the account is in `secrets.json`) | — |
 
 The tools' versions are in their lockfiles; [Dependabot](https://github.com/abdulovia/agent-vpn-sandbox/blob/main/.github/dependabot.yml) proposes updates.
 
