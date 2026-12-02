@@ -81,6 +81,23 @@ echo "== every file an image's Dockerfile copies is in the fingerprint of its ta
   exit "$bad"
 ) || rc=1
 
+echo "== a tool's tag does not depend on where the checkout is"
+# The tag is the fingerprint of the tool's files under their paths from the
+# checkout. It was under their absolute paths (#52): a second clone, or one that
+# moved, built every tool image again. The same checkout through another path
+# to it must give the same tag.
+(
+  ROOT="$PWD"; link="$(mktemp -d)/root"
+  trap 'rm -rf "${link%/*}"' EXIT
+  ln -s "$ROOT" "$link"
+  tag_from() { ROOT="$1" bash -c '. lib/core.sh; trap - EXIT; . lib/tools.sh; tool_tag "$2"' avs "$1" "$2"; }
+  for t in tools/*/tool.sh; do
+    t="${t#tools/}"; t="${t%/tool.sh}"
+    a="$(tag_from "$ROOT" "$t")"; b="$(tag_from "$link" "$t")"
+    [ "$a" = "$b" ] || { echo "  the tag of $t changes with the path to the checkout: $a, $b"; exit 1; }
+  done
+) || rc=1
+
 echo "== the public audit"
 ./test/audit-public.sh || rc=1
 
