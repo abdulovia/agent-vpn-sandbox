@@ -2,7 +2,9 @@
 # manage.sh — status, doctor, logs, setup, upgrade, down, uninstall.
 
 last_exit_check() {
-  docker inspect -f '{{range .State.Health.Log}}{{.Start}} {{.Output}}{{end}}' "$TUNNEL" 2>/dev/null | tail -n 1
+  # The last line with something in it: what the template prints ends with an
+  # empty one (#54).
+  docker inspect -f '{{range .State.Health.Log}}{{.Start}} {{.Output}}{{end}}' "$TUNNEL" 2>/dev/null | sed '/^$/d' | tail -n 1
 }
 
 signed_in() { # TOOL — yes | no | unknown

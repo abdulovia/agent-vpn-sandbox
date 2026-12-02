@@ -104,7 +104,7 @@ tunnel_reason() {
   local out
   echo "  last lines of the tunnel's log:"
   compose logs --tail 4 tunnel 2>&1 | sed 's/^/    /'
-  out="$(docker inspect -f '{{range .State.Health.Log}}{{.Output}}{{end}}' "$TUNNEL" 2>/dev/null | tail -n 1)"
+  out="$(docker inspect -f '{{range .State.Health.Log}}{{.Output}}{{end}}' "$TUNNEL" 2>/dev/null | sed '/^$/d' | tail -n 1)"
   echo "  last exit check: ${out:-no entries}"
   case "$out" in
     *"is not the exit"*)
