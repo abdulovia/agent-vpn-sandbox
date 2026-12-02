@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Goose as a built-in tool (#3): from its lockfile, without install scripts — its packages have none — the command linked to the platform package's binary; on Linux arm64 and x64. Its secrets go to a file in its home, as there is no keyring daemon in the container, and its telemetry is off. `avs login goose` runs `goose configure`, where the provider and its key are entered; the sign-in through OpenRouter listens for its callback on port 3000, published for the sign-in, and providers whose sign-in picks a port of its own cannot receive theirs here. Not tried end to end: that needs an account.
 
 ### Changed
+- The tag of a tool's image is the same wherever the checkout is. It was the fingerprint of the tool's files under their absolute paths, so a second clone, or one that moved, built every tool image again for the same bytes. Every tool's tag changes once, as the tunnel's did; the images are rebuilt from cached layers (#52).
 - A bare `avs` still starts Claude Code. The fallback was "the first built-in by name", and Amp sorts before Claude Code; it is named now.
 - The `tool` stage of `test/ci.sh` takes the tools to run as `AVS_CI_TOOLS`, a comma-separated list — `codex` by default.
 

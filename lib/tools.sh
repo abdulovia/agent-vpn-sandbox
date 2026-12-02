@@ -94,12 +94,14 @@ is_tool() { [ -f "$ROOT/tools/$1/tool.sh" ] || [ -f "$ROOT/tools.d/$1.sh" ]; }
 
 # The tool image changes with the base image and with anything that goes into
 # it: for a built-in, every file of its directory; for a user's tool, its file.
+# Each under its path from the checkout, not from the root of the computer: the
+# same files are the same image wherever the checkout is (#52).
 tool_tag() { # ID
   local d="$ROOT/tools/$1" f="$ROOT/tools.d/$1.sh"
   if [ -f "$d/tool.sh" ]; then
-    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r part; do printf '%s\n' "--- $part"; cat "$part"; done; } | $SHA256 | cut -c1-12 )"
+    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG"; find "$d" -type f ! -name README.md | sort | while read -r part; do printf '%s\n' "--- ${part#"$ROOT/"}"; cat "$part"; done; } | $SHA256 | cut -c1-12 )"
   else
-    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG" "--- $f"; cat "$f"; } | $SHA256 | cut -c1-12 )"
+    printf 'v%s' "$( { printf '%s\n' "$BASE_TAG" "--- ${f#"$ROOT/"}"; cat "$f"; } | $SHA256 | cut -c1-12 )"
   fi
 }
 
