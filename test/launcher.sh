@@ -141,6 +141,12 @@ fi
 log "the tunnel is never recreated under a running session"
 A=$(start_session 'sleep 420') || bad "could not start session A"
 healthy && ok "session A runs over a healthy tunnel" || bad "no healthy tunnel for session A"
+# The tunnel's last exit check, as a person reads it in `status`: what the
+# inspect template prints ends with an empty line, and the last line taken as it
+# is showed nothing (#54).
+last="$("$CS" status "$TOOL" 2>/dev/null | sed -n 's/^  last exit check: //p')"
+if printf '%s' "$last" | grep -q 'egress: ok'; then ok "status names the tunnel's last exit check"
+else bad "status shows no last exit check over a healthy tunnel: '$last'"; fi
 id0=$(tid)
 msg=$(failing_launch true)
 if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a second launch reuses the tunnel, the container is the same"; else bad "a second launch: ${msg:-the tunnel was recreated}"; fi
