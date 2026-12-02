@@ -9,6 +9,14 @@ USER root
 # The version is the lockfile's; the image is read-only.
 ENV DISABLE_AUTOUPDATER=1
 
+# socat, for the tool's own command sandbox. That sandbox needs bubblewrap,
+# which the base image has, and this, which carries the HTTP and SOCKS bridges
+# a sandboxed command reaches its allowed domains through. With one of the two
+# missing, a setting that enables the sandbox leaves the commands unsandboxed,
+# and only `claude sandbox status` says so.
+RUN apt-get update && apt-get install -y --no-install-recommends socat \
+ && rm -rf /var/lib/apt/lists/*
+
 # Every package with the integrity that npm recorded for it, so the registry
 # cannot substitute a different tarball; no install scripts run. Claude Code's
 # postinstall only copies the native binary of its platform package over a

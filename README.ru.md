@@ -87,7 +87,7 @@ cd ~/code/my-project && avs claude  # проект — это текущий к�
 
 | Инструмент | Запуск | Без участия человека | Вход | Собственная песочница команд внутри |
 |---|---|---|---|---|
-| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: долгоживущий токен; его URL открывается в браузере через прокси | bubblewrap: работает |
+| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: долгоживущий токен; его URL открывается в браузере через прокси | bubblewrap: работает; `avs verify claude` проверяет, что её можно включить |
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`: код устройства | bubblewrap: работает, проверено по эффектам |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | API-ключ в `~/.gemini/.env` или аккаунт Google | её собственная песочница требует Docker или Podman: внутри забором служит контейнер |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: код устройства | — |

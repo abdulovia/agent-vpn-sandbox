@@ -7,7 +7,7 @@
 #   test/ci.sh               the peer on this host (Linux, with sudo)
 #   test/ci.sh --in-docker   the peer in a container (Docker Desktop)
 #   --only NAMES, --skip NAMES   some of the stages, comma-separated; their names:
-#                             session names verify proxy wrong-key launcher tool
+#                             session names verify claude-sandbox proxy wrong-key launcher tool
 # With no argument: the container where Docker Desktop is, the host elsewhere.
 # Needs Docker and the network: minutes, not tens of them, and each stage says
 # how long the one before it took.
@@ -28,7 +28,7 @@ mkdir -p "$AVS_PROJECT"
 WG_INSIDE=10.99.0.2
 WG_PORT=51820
 PEER_CONTAINER=avs-wg-peer
-STAGES="session names verify proxy wrong-key launcher tool"
+STAGES="session names verify claude-sandbox proxy wrong-key launcher tool"
 mode="" only="" skip=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -163,6 +163,13 @@ if wants verify; then
   ./agent-vpn-sandbox verify codex > "$dir/verify.log" 2>&1; rc=$?
   sed -n 's/^/    /p' "$dir/verify.log" | tail -n 40
   if [ "$rc" -eq 0 ] && grep -q "VERIFY: passed" "$dir/verify.log"; then ok "verify"; else bad "verify (exit $rc)"; why "$dir/verify.log" 60; fi
+fi
+
+if wants claude-sandbox; then
+  log "Claude Code's own sandbox, as far as it goes without an account"
+  ./test/sandbox.sh claude > "$dir/claude-sandbox.log" 2>&1; rc=$?
+  grep -E '^\[|^  (ok|FAIL|note)|^RESULT' "$dir/claude-sandbox.log" | tail -n 14
+  if [ "$rc" -eq 0 ]; then ok "test/sandbox.sh claude"; else bad "test/sandbox.sh claude (exit $rc)"; why "$dir/claude-sandbox.log" 30; fi
 fi
 
 if wants proxy; then
