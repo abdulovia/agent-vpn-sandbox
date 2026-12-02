@@ -1,6 +1,6 @@
 # agent-vpn-sandbox
 
-**Ejecuta agentes de IA para programar — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp o cualquier otro CLI — en un sandbox de Docker cuya única salida a la red es tu propio servidor VPN.** A prueba de fallos: si el túnel cae, el sandbox se queda sin red y nada sale por tu dirección IP real: una fuga de IP no tiene camino aquí.
+**Ejecuta agentes de IA para programar — Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, OpenCode, Amp, Goose o cualquier otro CLI — en un sandbox de Docker cuya única salida a la red es tu propio servidor VPN.** A prueba de fallos: si el túnel cae, el sandbox se queda sin red y nada sale por tu dirección IP real: una fuga de IP no tiene camino aquí.
 
 [![ci](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/abdulovia/agent-vpn-sandbox/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/abdulovia/agent-vpn-sandbox)](https://github.com/abdulovia/agent-vpn-sandbox/releases)
@@ -93,6 +93,7 @@ Para los demás protocolos la segunda parte es `"outbound"` con un outbound de s
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: un código de dispositivo | — |
 | OpenCode | `avs opencode` | `avs exec opencode "…"` | `avs login opencode` | — |
 | Amp | `avs amp` | `avs exec amp "…"` | `avs login amp`: imprime su página y acepta el código que muestra; la página se abre en el navegador que va por el proxy | — |
+| Goose | `avs goose` | `avs exec goose "…"` | `avs login goose`: el proveedor y su clave se introducen en su propio diálogo; la página de acceso del proveedor se abre a mano en el navegador que va por el proxy | — |
 
 Cualquier otro CLI está a un pequeño archivo de distancia: [`avs tools add`](examples/tools/qwen-code.sh). Las integradas se instalan desde lockfiles sin scripts de instalación; [docs/tools.md](docs/tools.md) lista los campos y los compromisos de cada una.
 

@@ -1,0 +1,8 @@
+{
+  "name": "avs-tool-goose",
+  "private": true,
+  "description": "Goose for its tool image; versions and integrity live in package-lock.json",
+  "dependencies": {
+    "@aaif/goose-acp": "1.61.1"
+  }
+}

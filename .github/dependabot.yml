@@ -34,3 +34,7 @@ updates:
     directory: /tools/amp
     schedule:
       interval: monthly
+  - package-ecosystem: npm
+    directory: /tools/goose
+    schedule:
+      interval: monthly

@@ -1,0 +1,9 @@
+TOOL_NAME="Goose"
+TOOL_BIN="goose"
+TOOL_EXEC="goose run --text"            # `avs exec goose "…"`: headless; a tool that would need an approval is allowed, as nobody is there to ask
+TOOL_LOGIN="goose configure"            # `avs login goose`: the provider and its key are entered in its own prompt; a provider's own sign-in page is opened by hand in the proxied browser
+TOOL_LOGIN_URL=""                       # the tool prints its own URLs
+TOOL_LOGIN_PORTS="3000"                 # the callback of the sign-in through OpenRouter, the one sign-in that listens on a fixed port
+TOOL_STATE="/home/dev/.config/goose"    # `avs auth export goose`: the key is in secrets.yaml, and so are the tokens of a provider's sign-in
+TOOL_CONFIG="/home/dev/.config/goose/config.yaml"
+TOOL_SIGNED_IN='grep -qE "^active_provider: .+" /home/dev/.config/goose/config.yaml 2>/dev/null'
