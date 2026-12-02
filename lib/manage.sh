@@ -84,7 +84,9 @@ cmd_doctor() { # [TOOL]
   else
     echo "FAIL   the images are not built for the current inputs — 'avs setup'"; ok=0
   fi
-  n="$(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^avs/' | grep -vc ":$TUNNEL_TAG\$\|:$BASE_TAG\$\|:$(tool_tag "$tool")\$" || true)"
+  # One pattern per -e: `\|` in a basic regular expression is a GNU extension, and
+  # the BSD grep of macOS keeps the lines it was meant to drop (#50).
+  n="$(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep "^$PROJECT/" | grep -vc -e ":$TUNNEL_TAG\$" -e ":$BASE_TAG\$" -e ":$(tool_tag "$tool")\$" || true)"
   [ "${n:-0}" -eq 0 ] || echo "note   images from earlier inputs: $n ('avs upgrade' removes them)"
   state="$(tunnel_state)"
   case "$state" in
@@ -157,7 +159,7 @@ cmd_upgrade() {
     compose build --pull --no-cache "$svc" 2>&1 | tail -n 3 || rc=$?
   done
   [ "$rc" -eq 0 ] || die "the images could not be rebuilt."
-  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^avs/' | grep -v ":$TUNNEL_TAG\$\|:$BASE_TAG\$" \
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$PROJECT/" | grep -v -e ":$TUNNEL_TAG\$" -e ":$BASE_TAG\$" \
     | while read -r img; do
         for t in $(tool_ids); do [ "$img" = "$(tool_image "$t")" ] && continue 2; done
         docker rmi "$img" >/dev/null 2>&1 || true
