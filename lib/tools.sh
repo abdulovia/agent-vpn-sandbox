@@ -18,12 +18,20 @@
 # sets TOOL_INSTALL: the command that installs the tool in its image. What the
 # image and compose need around it is generated. docs/tools.md has both.
 
+# Forgets the tool loaded before: every TOOL_* variable. A definition file sets
+# what it sets; a field it leaves out stays unset, as in a launcher that loads
+# one tool only — not another tool's. What copies a tool's account into its own
+# home volume (adopt_old_home) takes what TOOL_STATE names.
+# shellcheck disable=SC2086
+tool_forget() { unset ${!TOOL_@}; }
+
 tool_load() { # ID
   local f=""
   if [ -f "$ROOT/tools/$1/tool.sh" ]; then f="$ROOT/tools/$1/tool.sh"
   elif [ -f "$ROOT/tools.d/$1.sh" ]; then f="$ROOT/tools.d/$1.sh"
   else die "unknown tool: $1 (known: $(tool_ids | tr '\n' ' '))"
   fi
+  tool_forget
   # shellcheck disable=SC2034
   TOOL_ID="$1"
   # A definition file sets variables; the shellcheck directive cannot follow it.
@@ -184,11 +192,11 @@ cmd_tools() { # [list | info TOOL | add FILE | remove TOOL]
       id="$(basename "$src" .sh)"
       case "$id" in ''|*[!a-z0-9-]*) die "the file's name is the tool's id: lowercase letters, digits and hyphens." ;; esac
       [ -f "$ROOT/tools/$id/tool.sh" ] && die "$id is built in already."
-      TOOL_NAME=""; TOOL_BIN=""; TOOL_INSTALL=""
+      tool_forget
       # The user's own file: the shellcheck directive cannot follow it.
       # shellcheck disable=SC1090
       . "$src"
-      [ -n "$TOOL_NAME" ] && [ -n "$TOOL_BIN" ] && [ -n "$TOOL_INSTALL" ] \
+      [ -n "${TOOL_NAME:-}" ] && [ -n "${TOOL_BIN:-}" ] && [ -n "${TOOL_INSTALL:-}" ] \
         || die "the file must set TOOL_NAME, TOOL_BIN and TOOL_INSTALL."
       mkdir -p "$ROOT/tools.d"
       cp "$src" "$ROOT/tools.d/$id.sh"

@@ -46,6 +46,41 @@ for n in $names; do
   fi
 done
 
+echo "== every file an image's Dockerfile copies is in the fingerprint of its tag"
+# The tag of an image is the fingerprint of a list (lib/core.sh): a file its
+# Dockerfile copies and the list leaves out keeps the old image running after a
+# change to that file alone. A tool's tag is every file of its directory, as in
+# tool_tag, so its Dockerfile copies from there and nowhere else.
+(
+  ROOT="$PWD"; bad=0
+  # shellcheck source=lib/core.sh
+  . lib/core.sh; trap - EXIT
+  # shellcheck source=lib/tools.sh
+  . lib/tools.sh
+  # The sources of the COPY lines: every word but the last, the destination; a
+  # COPY --from takes nothing from the checkout.
+  copies() { awk 'toupper($1) == "COPY" && !/--from=/ { for (i = 2; i < NF; i++) if ($i !~ /^--/) print $i }' "$1"; }
+  tag_covers() { # IMAGE DOCKERFILE FILE... — the files the tag is made of
+    local image="$1" dockerfile="$2" f src; shift 2
+    for f in "$@"; do
+      [ -f "$f" ] || { echo "  $image: ${f#"$ROOT/"} is in the list of its tag, and is not there"; bad=1; }
+    done
+    for src in $(copies "$dockerfile"); do
+      for f in "$@"; do [ "$f" = "$ROOT/$src" ] && continue 2; done
+      echo "  $image: $src is copied into the image and is not in the list of its tag"; bad=1
+    done
+  }
+  tag_covers tunnel tunnel/Dockerfile "${TUNNEL_FILES[@]}"
+  tag_covers base base/Dockerfile "${BASE_FILES[@]}"
+  for t in $(tool_ids); do
+    [ -f "$ROOT/tools/$t/Dockerfile" ] || continue
+    for src in $(copies "tools/$t/Dockerfile"); do
+      case "$src" in "tools/$t"/*) ;; *) echo "  $t: $src is copied into the image from outside the tool's directory, and its tag is made of that directory alone"; bad=1 ;; esac
+    done
+  done
+  exit "$bad"
+) || rc=1
+
 echo "== the public audit"
 ./test/audit-public.sh || rc=1
 

@@ -41,10 +41,17 @@ die()  { say "$*"; exit 1; }
 # Images are named by a fingerprint of everything that goes into them, so a
 # changed pin, lockfile or script means a new image and an old one is never
 # reused by mistake. sha256sum where there is one (Linux), shasum elsewhere (a Mac).
+# For the tunnel and the base: every file the image is built from, its Dockerfile
+# and all that Dockerfile copies from the checkout. test/lint.sh holds each list
+# against the COPY lines of its Dockerfile, so that the next file copied in is
+# not left out.
 if command -v sha256sum >/dev/null 2>&1; then SHA256="sha256sum"; else SHA256="shasum -a 256"; fi
 tag_of() { cat "$@" 2>/dev/null | $SHA256 | cut -c1-12; }
-TUNNEL_TAG="v$(tag_of "$ROOT/tunnel/Dockerfile" "$ROOT/tunnel/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
-BASE_TAG="v$(tag_of "$ROOT/base/Dockerfile" "$ROOT/base/entrypoint.sh" "$ROOT/shared/egress-check.sh")"
+TUNNEL_FILES=("$ROOT/tunnel/Dockerfile" "$ROOT/tunnel/entrypoint.sh" "$ROOT/tunnel/avs-iptables" \
+  "$ROOT/shared/egress-check.sh" "$ROOT/shared/outbound-types" "$ROOT/shared/endpoint-types")
+BASE_FILES=("$ROOT/base/Dockerfile" "$ROOT/base/entrypoint.sh" "$ROOT/shared/egress-check.sh")
+TUNNEL_TAG="v$(tag_of "${TUNNEL_FILES[@]}")"
+BASE_TAG="v$(tag_of "${BASE_FILES[@]}")"
 
 cleanup() {
   [ "$WATCHER" -ne 0 ] && kill "$WATCHER" 2>/dev/null
