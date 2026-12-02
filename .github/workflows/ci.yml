@@ -42,8 +42,9 @@ jobs:
         run: test/build.sh
 
   # Two jobs in parallel, each against a WireGuard peer of its own: the sandbox
-  # (a session, names, verify with the storm, the sign-in proxy, a wrong key,
-  # the tools a project needs), and the launcher test — the longer of the two.
+  # (a session, names, verify with the storm, Claude Code's own sandbox, the
+  # sign-in proxy, a wrong key, the tools a project needs), and the launcher
+  # test.
   e2e:
     name: e2e
     runs-on: ubuntu-latest

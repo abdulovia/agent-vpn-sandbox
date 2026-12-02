@@ -85,7 +85,7 @@ For every other protocol the second part is `"outbound"` with a sing-box outboun
 
 | Tool | Run | Unattended | Sign in | Its own command sandbox inside |
 |---|---|---|---|---|
-| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: a long-lived token; its URL goes into the proxied browser | bubblewrap: works |
+| Claude Code | `avs claude` | `avs exec claude "…"` | `avs login claude`: a long-lived token; its URL goes into the proxied browser | bubblewrap: works; `avs verify claude` checks that it can be enabled |
 | Codex CLI | `avs codex` | `avs exec codex "…"` | `avs login codex`: a device code | bubblewrap: works, checked by effects |
 | Gemini CLI | `avs gemini` | `avs exec gemini "…"` | an API key in `~/.gemini/.env`, or a Google account | needs Docker or Podman of its own: the container is the fence |
 | GitHub Copilot CLI | `avs copilot` | `avs exec copilot "…"` | `avs login copilot`: a device code | — |
