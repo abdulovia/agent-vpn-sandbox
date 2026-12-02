@@ -32,6 +32,54 @@ jobs:
       - name: every example profile passes the tunnel's --check
         run: test/profiles.sh
 
+  # The launcher in Go (#31): vetted, tested, formatted, built for every
+  # platform it will be released for, and held against the shell launcher's
+  # output. The action is pinned by commit as the others; the version of Go is
+  # the one go.mod names. The Windows runner has Docker, and no shell launcher
+  # to compare with: there the three commands are run for what they say of a
+  # machine without a sandbox.
+      - name: vetted and tested
+        shell: bash
+        run: go vet ./... && go test ./...
+      - name: formatted
+        # Linux only: a checkout with Windows' line endings is not what gofmt judges.
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)"
+      - name: built for linux, darwin and windows on amd64 and arm64
+        shell: bash
+        run: |
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              GOOS="$os" GOARCH="$arch" go build -o "$RUNNER_TEMP/avs-go-$os-$arch" ./cmd/avs-go
+            done
+          done
+      - name: "the same status, doctor and down as the shell launcher, from the same checkout"
+        if: runner.os == 'Linux'
+        run: AVS_PROFILE_JSON=examples/profiles/wireguard.json test/parity.sh
+      - name: "on Windows: status, doctor and down answer for a machine without a sandbox"
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          go build -o avs-go.exe ./cmd/avs-go
+          # The shell is `-e`: an assignment takes the status of its substitution.
+          rc=0; out="$(./avs-go.exe status 2>&1)" || rc=$?
+          if [ "$rc" -ne 0 ] || ! printf '%s\n' "$out" | grep -q '^Profile:      present; expected exit: ' \
+             || ! printf '%s\n' "$out" | grep -qx 'Tunnel:       stopped (it comes up with the next session)'; then
+            echo "status: exit $rc: $out"; exit 1
+          fi
+          rc=0; out="$(./avs-go.exe doctor 2>&1)" || rc=$?
+          if [ "$rc" -ne 1 ] || ! printf '%s\n' "$out" | grep -q '^FAIL   the images are not built' \
+             || ! printf '%s\n' "$out" | grep -qx 'ok     the tunnel is stopped (it comes up with the next session)'; then
+            echo "doctor: exit $rc: $out"; exit 1
+          fi
+          rc=0; out="$(./avs-go.exe down 2>&1)" || rc=$?
+          if [ "$rc" -ne 0 ] || [ "$out" != "The sandbox is down: containers removed; images and the home volume kept." ]; then
+            echo "down: exit $rc: $out"; exit 1
+          fi
+          echo "ok: on Windows, status and down exit 0, doctor reports what is missing and exits 1, with the shell launcher's lines"
+        env:
+          AVS_PROFILE_JSON: examples/profiles/wireguard.json
+
   build:
     name: build
     runs-on: ubuntu-latest
