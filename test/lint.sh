@@ -46,6 +46,15 @@ for n in $names; do
   fi
 done
 
+echo "== a grep that alternates says -E, or takes one pattern per -e"
+# `\|` in a basic regular expression is a GNU extension: BSD grep — the grep of
+# macOS — reads the alternatives as one pattern with bars in it, and the lines
+# it was meant to drop go through. `avs upgrade` listed the tunnel image it had
+# just rebuilt for removal on a Mac (#50); no test runs `upgrade`, and no Linux
+# host could see it.
+while IFS= read -r hit; do echo "  $hit"; rc=1; done \
+  < <(grep -n '\\|' agent-vpn-sandbox lib/*.sh install.sh | grep grep | grep -v -e 'grep -[A-Za-z]*[EF]' -e egrep -e fgrep)
+
 echo "== every file an image's Dockerfile copies is in the fingerprint of its tag"
 # The tag of an image is the fingerprint of a list (lib/core.sh): a file its
 # Dockerfile copies and the list leaves out keeps the old image running after a
