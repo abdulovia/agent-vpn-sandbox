@@ -190,15 +190,19 @@ TOOL_NAME="Toy"
 TOOL_BIN="toy"
 TOOL_EXEC="toy"
 TOOL_STATE="/home/dev/.toy"
+TOOL_CONFIG="/home/dev/.toyrc"
 TOOL_INSTALL="printf '#!/bin/sh\necho toy 1.0\n' > /usr/local/bin/toy && chmod 0755 /usr/local/bin/toy"
 EOF
-# The shared home volume of an earlier version, with the toy's state in it: a
-# runner has none, so the test makes one. Where there is one, it is the user's,
-# and it is not touched.
+# The toy's configuration file sits directly in the home: the directory of it
+# is the home itself, which is every tool's, and what copies a tool's state
+# into its own volume must leave it alone (#58). The shared home volume of an
+# earlier version has the toy's state in it, and another tool's: a runner has
+# none, so the test makes one. Where there is one, it is the user's, and it is
+# not touched.
 old_home_ours=0
 if ! docker volume inspect "$PROJECT-home" >/dev/null 2>&1; then
   docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PROJECT-home:/home/dev" --entrypoint sh "avs/base:$BASE_TAG" \
-    -c 'mkdir -p /home/dev/.toy && echo t > /home/dev/.toy/token' && old_home_ours=1
+    -c 'mkdir -p /home/dev/.toy /home/dev/.not-the-toy && echo t > /home/dev/.toy/token && echo c > /home/dev/.toyrc && echo x > /home/dev/.not-the-toy/secret' && old_home_ours=1
 fi
 "$CS" tools add "$WS/toy.sh" >/dev/null 2>&1
 for img in $(docker images --format '{{.Repository}}:{{.Tag}}' avs/toy); do docker rmi -f "$img" >/dev/null 2>&1; done
@@ -214,6 +218,12 @@ out=$(cd "$WS" && as_a_person "$CS" shell toy -c 'toy && [ ! -e "$HOME/.avs-from
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0' && printf '%s' "$out" | grep -qx 'a home of its own'; then
   ok "built on its first run, the tool answers in its image, and its home volume is not $TOOL's"
 else bad "the first run of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
+# The path that is the home itself is no failure to copy from, wherever there
+# is a home of an earlier version to copy from (#58).
+case "$out" in
+  *"was not copied"*) bad "the toy's state was said not to be copied, with a configuration file directly in the home: $(printf '%s' "$out" | grep 'was not copied' | tail -n 1 | cut -c1-110)" ;;
+  *) ok "a configuration file directly in the home is no failure: the home itself is left alone" ;;
+esac
 out=$(cd "$WS" && as_a_person "$CS" exec toy "built" 2>&1 </dev/null); rc=$?
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the unattended form names the tool: avs exec runs"
 else bad "avs exec of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
@@ -226,6 +236,12 @@ if [ "$old_home_ours" = 1 ]; then
      && [ "$(docker run --rm --network none -v "$PROJECT-home:/home/dev:ro" --entrypoint sh "avs/base:$BASE_TAG" -c 'cat /home/dev/.toy/token' 2>/dev/null)" = t ]; then
     ok "the tool's own home starts as a copy of its state in the shared home of an earlier version, which stays as it was"
   else bad "the state of the tool was not copied from the shared home volume, or that one was changed"; fi
+  # And nothing else is: neither the shared home whole under old/ — what the
+  # copy would come to, did the path that is the home itself get taken — nor
+  # another tool's.
+  clean="$(docker run --rm --network none -v "avs-home-toy:/home/dev:ro" --entrypoint sh "$img" -c '[ ! -e /home/dev/old ] && [ ! -e /home/dev/.not-the-toy ] && echo clean' 2>/dev/null)"
+  if [ "$clean" = clean ]; then ok "a path that is the home itself copies nothing: neither the shared home whole, nor another tool's state"
+  else bad "the home volume of the toy holds what is not its own: $(docker run --rm --network none -v "avs-home-toy:/home/dev:ro" --entrypoint sh "$img" -c 'ls -A /home/dev | tr "\n" " "' 2>/dev/null)"; fi
   docker volume rm "$PROJECT-home" >/dev/null 2>&1
 fi
 "$CS" tools remove toy >/dev/null 2>&1
