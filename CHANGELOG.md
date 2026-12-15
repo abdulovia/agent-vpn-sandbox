@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- The launcher in Go begins (#31), with the RFC (#30) accepted: a decision record in `docs/decisions/0001-the-launcher-in-go.md` — why Go for the launcher and the tests, why the images stay as they are, what the move costs and what it must not lose — and, from this release on, the shell launcher takes fixes only. `go build ./cmd/avs-go` gives an `avs-go` that answers `status`, `doctor` and `down` with the shell launcher's output, byte for byte, from the same checkout, profile and images; CI builds it for linux, darwin and windows on amd64 and arm64, runs its three commands on Windows, and `test/parity.sh` holds the two launchers against each other. The Go holds no shell — a definition is parsed, not sourced, and nothing runs through `sh -c` — and the lint refuses it; the decision record says why. It starts nothing else yet: sessions, sign-in, `verify` and the rest stay with `agent-vpn-sandbox`, and nothing changes for a person who runs the script from a clone.
+
 ## [0.3.0] — 2026-12-15
 
 ### Added

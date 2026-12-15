@@ -55,6 +55,16 @@ echo "== a grep that alternates says -E, or takes one pattern per -e"
 while IFS= read -r hit; do echo "  $hit"; rc=1; done \
   < <(grep -n '\\|' agent-vpn-sandbox lib/*.sh install.sh | grep grep | grep -v -e 'grep -[A-Za-z]*[EF]' -e egrep -e fgrep)
 
+echo "== the Go source holds no shell"
+# The launcher in Go is a program, not the shell one in another syntax: an
+# `sh -c` in it is a program no compiler and no test sees, and a bash the
+# binary needs on the host — which is what the move to Go is to do away with
+# (docs/decisions/0001-the-launcher-in-go.md). The one thing allowed is a
+# definition's own command, sent to the shell of the tool's image, and the line
+# that does it says why. The tests run the shell launcher as the reference.
+while IFS= read -r hit; do echo "  $hit"; rc=1; done \
+  < <(grep -rnE '"(sh|bash|dash|zsh)"|"-c"' --include='*.go' --exclude='*_test.go' cmd internal | grep -v 'avs:allow-shell')
+
 echo "== every file an image's Dockerfile copies is in the fingerprint of its tag"
 # The tag of an image is the fingerprint of a list (lib/core.sh): a file its
 # Dockerfile copies and the list leaves out keeps the old image running after a
