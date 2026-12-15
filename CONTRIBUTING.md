@@ -19,7 +19,7 @@ To run a session you need an exit server; to work on the code you do not — the
 |---|---|---|
 | `test/lint.sh` | Docker, or shellcheck | every shell script clean at shellcheck's strictest level; the public audit; compose accepts the files; the workflows pass actionlint |
 | `test/profiles.sh` | Docker | every example profile renders to a config sing-box accepts, and the bad shapes are refused |
-| `test/build.sh` | Docker, the network | every image builds from the files as they are |
+| `test/build.sh` | Docker, the network, jq | every image builds from the files as they are — in one build where compose prints its bake definition, one after another elsewhere |
 | `test/ci.sh` | Docker, the network, about five minutes | the whole thing end to end against a WireGuard peer created for the test: a session shows the tunnel's address, `verify` passes, Claude Code's own sandbox can be enabled, the sign-in proxy leaves through the tunnel, a wrong key fails closed, the launcher's life cycle, and the tools a project needs |
 | `test/launcher.sh`, `test/tool.sh`, `test/sandbox.sh`, `test/failures.sh`, `test/storm.sh` | an exit profile | the same against a real exit server |
 | `test/codex-sandbox.sh`, `test/codex-session.sh` | an exit profile; the second also an account | Codex CLI's own sandbox by effects; a real session, judged by effects |
