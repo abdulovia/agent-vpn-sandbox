@@ -19,6 +19,8 @@ A tool is what the launcher starts inside the sandbox: Claude Code, Codex CLI, G
 | `TOOL_SIGNED_IN` | a shell test, true once signed in; what `avs status` reports. Empty when the tool does not say. |
 | `TOOL_INSTALL` | only for a user's tool: the command that installs it in its image, run as root while the image is built. |
 
+**The file is a list of literal assignments.** `TOOL_<FIELD>=word`, or a value in quotes where it has spaces: `"…"` holds nothing a shell would expand, `'…'` anything but a quote of its own. A `#` after a blank starts a comment. The launcher in Go parses the file and the shell launcher sources it, and the two must read the same values ([the decision record](decisions/0001-the-launcher-in-go.md)): an expansion, a command, or anything else on a line is refused, and the line is named. `TOOL_SIGNED_IN`, `TOOL_LOGIN` and `TOOL_EXEC` are commands, and they run inside the tool's image — never on the host, where the file was read.
+
 ## The built-ins
 
 | Tool | Install | Sign-in inside the sandbox | State | Its own sandbox in the container |

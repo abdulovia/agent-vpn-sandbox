@@ -46,9 +46,16 @@ What the decision means from this merge on:
 
 - **The shell launcher takes fixes only.** `agent-vpn-sandbox` and `lib/` get defects corrected, and nothing new: the features of v0.2.0 are written once, in Go. The images, the tools and their entry points are not frozen — they are not the launcher.
 - **The tests are the referee, not the port's author.** The shell launcher stays as the reference until the new one has passed every check it passes.
+- **The Go source holds no shell.** The launcher is a program, not a wrapper over the shell one. No `sh -c` or `bash -c` on the host — a binary that needs a bash has moved nothing, and Windows has one only with Git Bash or WSL — and no shell program as a string literal, which no compiler, no test and no lint sees. What must run in a container goes as arguments to a program of the image (`cat`, `cp`, `test`), or is a script the image ships, as `tunnel/avs-iptables` and `shared/egress-check.sh` are. The one exception is a tool's own command — the test of its definition, its sign-in — which the launcher sends to the shell of the tool's image, because the definition says so and the images stay POSIX sh; the line that does it says why, and `test/lint.sh` refuses every other `sh`, `bash` or `-c` in `cmd/` and `internal/`. The tests are not under this rule: they run the shell launcher as the reference.
+- **A definition is read, not run.** `tool.sh` stays the one file both launchers read, and it is a list of literal assignments: the Go launcher parses it, the shell one sources it, and a test holds the two readers together, bash being the reference.
+- **Byte for byte only where it already is.** `test/parity.sh` holds `status`, `doctor` and `down`. For everything that comes next the shell launcher's tests are the bar, and the Go launcher's output may be better where no test pins it: a quirk of the shell's is not a contract.
 - **One repository, one module.** The Go module is at the root of the checkout, `cmd/avs-go` and `internal/launcher`, built by CI for linux, darwin and windows on amd64 and arm64 from its first commit. It depends on nothing outside the standard library until a step needs it.
 - **The same contract.** Both launchers run against the same files and name things the same way: the compose files, the `AVS_*` variables and `avs.env`, the profile's format and its homes (the Keychain on a Mac, a file of mode 600 elsewhere, `AVS_PROFILE_JSON`), the compose project `avs`, the container `avs-tunnel`, the home volumes, and the tags of the images — the same fingerprints, so the same images serve both.
 - **The binary is `avs-go` until it takes the shell launcher's place.** The name `avs` belongs to the shim `install.sh` puts on the path, and to what a person runs today.
+
+## The first cut
+
+The skeleton of #31 was written for output identical to the shell launcher's, and it took the shell's mechanisms along with the shell's contract: `bash -c` with `eval` on the host to read a definition, `sh -c` snippets inside containers, `curl` for the host's own address. It passed its tests, and it was the shell launcher in another syntax — a binary that still needed a bash on the host, which is what the move was to do away with. The three rules above come from it, written before any more was.
 
 ## Consequences
 
@@ -56,7 +63,7 @@ What it costs:
 
 - **A binary is harder to read than 1.5k lines of shell.** Kept honest by reproducible builds, a published SBOM and signature (step 5), and a source that stays small enough to read in a sitting.
 - **Contributors who know shell and not Go.** Good first issues from the skeleton on; the Go stays idiomatic and small, as the shell is; the shell launcher is there to read beside it for as long as both live.
-- **Two launchers to keep in step, for a while.** `test/parity.sh` holds the output of the one against the other's; a contract that drifts is a defect of the port.
+- **Two launchers to keep in step, for a while.** `test/parity.sh` holds the output of the one against the other's for `status`, `doctor` and `down`, and the shell launcher's tests are the bar for the rest; a contract that drifts is a defect of the port.
 - **A toolchain in CI.** `setup-go`, pinned by commit as the other actions; the build of the module is seconds beside the images' minutes.
 
 What it buys:

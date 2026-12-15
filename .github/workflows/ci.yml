@@ -35,9 +35,24 @@ jobs:
   # The launcher in Go (#31): vetted, tested, formatted, built for every
   # platform it will be released for, and held against the shell launcher's
   # output. The action is pinned by commit as the others; the version of Go is
-  # the one go.mod names. The Windows runner has Docker, and no shell launcher
-  # to compare with: there the three commands are run for what they say of a
-  # machine without a sandbox.
+  # the one go.mod names. The Windows runner has no shell launcher to compare
+  # with, and its Docker comes and goes with its image: there the three
+  # commands are run for what they say of the machine they find.
+  go:
+    name: go
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: "0"   # static binaries, the same from every runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - name: vetted and tested
         shell: bash
         run: go vet ./... && go test ./...
@@ -56,27 +71,41 @@ jobs:
       - name: "the same status, doctor and down as the shell launcher, from the same checkout"
         if: runner.os == 'Linux'
         run: AVS_PROFILE_JSON=examples/profiles/wireguard.json test/parity.sh
-      - name: "on Windows: status, doctor and down answer for a machine without a sandbox"
+      - name: "on Windows: status, doctor and down answer for the machine they find"
+        # The runner's image changes: on 2 December its Docker answered, on 15
+        # December nothing did. The commands must be right either way, with the
+        # shell launcher's lines.
         if: runner.os == 'Windows'
         shell: bash
         run: |
           go build -o avs-go.exe ./cmd/avs-go
           # The shell is `-e`: an assignment takes the status of its substitution.
-          rc=0; out="$(./avs-go.exe status 2>&1)" || rc=$?
-          if [ "$rc" -ne 0 ] || ! printf '%s\n' "$out" | grep -q '^Profile:      present; expected exit: ' \
-             || ! printf '%s\n' "$out" | grep -qx 'Tunnel:       stopped (it comes up with the next session)'; then
-            echo "status: exit $rc: $out"; exit 1
+          run() { rc=0; out="$(./avs-go.exe "$@" 2>&1)" || rc=$?; }
+          has() { grep -q -- "$1" <<<"$out"; }
+          if docker info >/dev/null 2>&1; then
+            # Docker answers: a machine without a sandbox.
+            run status
+            if [ "$rc" -ne 0 ] || ! has '^Profile:      present; expected exit: ' || ! has '^Tunnel:       stopped (it comes up with the next session)$'; then
+              echo "status: exit $rc: $out"; exit 1
+            fi
+            run doctor
+            if [ "$rc" -ne 1 ] || ! has '^FAIL   the images are not built' || ! has '^ok     the tunnel is stopped'; then
+              echo "doctor: exit $rc: $out"; exit 1
+            fi
+            run down
+            if [ "$rc" -ne 0 ] || [ "$out" != "The sandbox is down: containers removed; images and the home volume kept." ]; then
+              echo "down: exit $rc: $out"; exit 1
+            fi
+          else
+            # No Docker to reach: each command says so, and fails.
+            run status
+            if [ "$rc" -ne 1 ] || ! has '^avs-go: Docker is not running'; then echo "status: exit $rc: $out"; exit 1; fi
+            run doctor
+            if [ "$rc" -ne 1 ] || ! has '^FAIL   Docker is not running'; then echo "doctor: exit $rc: $out"; exit 1; fi
+            run down
+            if [ "$rc" -ne 1 ] || ! has '^avs-go: Docker is not running'; then echo "down: exit $rc: $out"; exit 1; fi
           fi
-          rc=0; out="$(./avs-go.exe doctor 2>&1)" || rc=$?
-          if [ "$rc" -ne 1 ] || ! printf '%s\n' "$out" | grep -q '^FAIL   the images are not built' \
-             || ! printf '%s\n' "$out" | grep -qx 'ok     the tunnel is stopped (it comes up with the next session)'; then
-            echo "doctor: exit $rc: $out"; exit 1
-          fi
-          rc=0; out="$(./avs-go.exe down 2>&1)" || rc=$?
-          if [ "$rc" -ne 0 ] || [ "$out" != "The sandbox is down: containers removed; images and the home volume kept." ]; then
-            echo "down: exit $rc: $out"; exit 1
-          fi
-          echo "ok: on Windows, status and down exit 0, doctor reports what is missing and exits 1, with the shell launcher's lines"
+          echo "ok: on Windows, status, doctor and down answer for the machine they find, with the shell launcher's lines"
         env:
           AVS_PROFILE_JSON: examples/profiles/wireguard.json
 

@@ -1,10 +1,16 @@
 package launcher
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -138,13 +144,26 @@ func fwRuleOK() bool {
 	return true
 }
 
-// What sing-box runs as, in the tunnel.
+// What sing-box runs as, in the tunnel: the Uid and CapEff lines of its process.
 func singboxStatus() string {
-	out, err := docker(os.Environ(), "exec", tunnelContainer, "sh", "-c", `grep -E "^(Uid|CapEff)" /proc/1/status`)
+	out, err := docker(os.Environ(), "exec", tunnelContainer, "cat", "/proc/1/status")
 	if err != nil {
 		return ""
 	}
-	return squeeze(out)
+	return squeeze(uidAndCaps(out))
+}
+
+// The Uid and CapEff lines of a /proc/<pid>/status text, each with its newline,
+// as they come: what a `grep "^(Uid|CapEff)"` of the text prints.
+func uidAndCaps(status string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(status, "\n") {
+		if strings.HasPrefix(line, "Uid:") || strings.HasPrefix(line, "CapEff:") {
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
 }
 
 // The tunnel's traffic, in megabytes.
@@ -200,8 +219,29 @@ func hostLeavesThroughExit(p *Profile) bool {
 	if p == nil || p.V4 == "" {
 		return false
 	}
-	out, _ := command(os.Environ(), "curl", "-4", "-s", "--max-time", "8", "https://api.ipify.org")
-	return strings.TrimSpace(out) == p.V4
+	return hostExitV4() == p.V4
+}
+
+// The address the host itself leaves from, over IPv4; empty when it cannot be
+// learned. Asked over IPv4 only: the exit's address is one, and a host with
+// both must not be heard from its other one.
+func hostExitV4() string {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	v4 := &net.Dialer{Timeout: 5 * time.Second}
+	transport.DialContext = func(ctx context.Context, _, address string) (net.Conn, error) {
+		return v4.DialContext(ctx, "tcp4", address)
+	}
+	client := &http.Client{Timeout: 8 * time.Second, Transport: transport}
+	resp, err := client.Get("https://api.ipify.org")
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 256))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(body))
 }
 
 // TCP to the exit server's port from the host's own network, the path Docker uses.
@@ -232,18 +272,43 @@ func signedIn(s *Settings, d *Definition) string {
 	if !volumeExists(d.HomeVolume) {
 		return "unknown"
 	}
-	out, err := docker(os.Environ(), "run", "--rm", "--network", "none",
-		"-v", d.HomeVolume+":/home/dev", "--user", fmt.Sprintf("%d:%d", s.UID, s.GID),
-		"--entrypoint", "sh", s.ToolImage(d.ID), "-c", d.SignedIn+" && echo yes")
-	if err == nil && strings.TrimSpace(out) == "yes" {
+	// The test is the definition's own, and it runs in the tool's image: the
+	// image's shell, offline, with the home volume mounted.
+	err := s.inToolHome(d, nil, "sh", "-c", d.SignedIn) // avs:allow-shell: the definition's own test, inside the tool's image
+	if err == nil {
 		return "yes"
 	}
 	return "no"
 }
 
+// A command in the tool's image, offline, as the user the sessions run as, with
+// the tool's home volume mounted where the image keeps the home. extra: more of
+// docker run's options, before the image. The entrypoint — the gate that wants
+// a tunnel — is replaced by the program.
+func (s *Settings) inToolHome(d *Definition, extra []string, program string, args ...string) error {
+	argv := []string{"run", "--rm", "--network", "none", "-v", d.HomeVolume + ":/home/dev"}
+	argv = append(append(argv, extra...), "--user", fmt.Sprintf("%d:%d", s.UID, s.GID), "--entrypoint", program, s.ToolImage(d.ID))
+	_, err := docker(os.Environ(), append(argv, args...)...)
+	return err
+}
+
+// The exit status of a command that ran, or -1 when docker itself failed
+// before it could.
+func exitCode(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
 // A computer that used an earlier version has one home volume shared by every
 // tool (avs-home). A tool's own volume starts as a copy of what was the tool's
-// there, as lib/tools.sh does it — the two launchers share the volumes.
+// there — its state and its configuration, nothing of another tool's — as
+// lib/tools.sh does it: the two launchers share the volumes. The copy runs in
+// the tool's image with both volumes mounted, the old one read only; the new
+// volume, mounted where the image keeps the home, is made by Docker from the
+// image's /home/dev with its owner and mode.
 func (s *Settings) adoptOldHome(d *Definition) {
 	old := project + "-home"
 	if volumeExists(d.HomeVolume) || !volumeExists(old) {
@@ -251,13 +316,34 @@ func (s *Settings) adoptOldHome(d *Definition) {
 	}
 	paths := strings.Fields(d.State)
 	if d.Config != "" {
-		paths = append(paths, filepath.Dir(d.Config))
+		paths = append(paths, path.Dir(d.Config))
 	}
-	args := []string{"run", "--rm", "--network", "none", "--user", fmt.Sprintf("%d:%d", s.UID, s.GID),
-		"-v", old + ":/old:ro", "-v", d.HomeVolume + ":/home/dev", "--entrypoint", "sh", s.ToolImage(d.ID), "-c",
-		`for p do r="${p#/home/dev}"; [ -e "/old$r" ] && mkdir -p "/home/dev$(dirname "$r")" && cp -a "/old$r" "/home/dev$r"; done`, "sh"}
-	if _, err := docker(os.Environ(), append(args, paths...)...); err != nil {
-		fmt.Fprintf(os.Stderr, "avs-go: the state of %s was not copied from the home volume of an earlier version (%s): %s starts empty.\n", d.Name, old, d.HomeVolume)
+	mounts := []string{"-v", old + ":/old:ro"}
+	var failure error
+	for _, p := range paths {
+		rel := strings.TrimPrefix(p, "/home/dev")
+		// The home itself is every tool's, and nothing of it is one tool's own.
+		if rel == "" {
+			continue
+		}
+		src, dst := "/old"+rel, "/home/dev"+rel
+		err := s.inToolHome(d, mounts, "test", "-e", src)
+		if exitCode(err) == 1 {
+			continue // nothing of the tool's is in the old home
+		}
+		if err == nil {
+			err = s.inToolHome(d, mounts, "mkdir", "-p", path.Dir(dst))
+		}
+		if err == nil {
+			err = s.inToolHome(d, mounts, "cp", "-a", src, dst)
+		}
+		if err != nil {
+			failure = err
+			break
+		}
+	}
+	if failure != nil {
+		fmt.Fprintf(os.Stderr, "avs-go: the state of %s was not copied from the home volume of an earlier version (%s): %s starts empty. (%s)\n", d.Name, old, d.HomeVolume, failure)
 	}
 }
 

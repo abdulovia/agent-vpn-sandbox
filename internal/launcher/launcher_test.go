@@ -78,36 +78,16 @@ func TestTagsDoNotDependOnTheCheckoutPath(t *testing.T) {
 	}
 }
 
-// The shell reads a definition and prints each field's line; a value may hold
-// newlines, so a field ends where the next one begins.
-func TestParseFields(t *testing.T) {
-	marker := "avs-field-end-1-2"
-	out := "TOOL_NAME=Toy\n" + marker + "\nTOOL_BIN=\n" + marker + "\nTOOL_EXEC=\n" + marker + "\nTOOL_LOGIN=\n" + marker + "\n" +
-		"TOOL_LOGIN_URL=\n" + marker + "\nTOOL_LOGIN_PORTS=\n" + marker + "\nTOOL_STATE=/home/dev/.toy\n" + marker + "\n" +
-		"TOOL_CONFIG=\n" + marker + "\nTOOL_SIGNED_IN=\n" + marker + "\nTOOL_INSTALL=apt-get install -y toy\n  && rm -rf /var/lib/apt/lists/*\n" + marker + "\n"
-	values := parseFields(out, marker)
-	for _, field := range toolFields {
-		if _, ok := values[field]; !ok {
-			t.Errorf("%s is missing", field)
-		}
+// The two lines of a process's status that `status` shows of sing-box, each as
+// it is with its newline; a line that only starts like one is not taken.
+func TestUidAndCaps(t *testing.T) {
+	status := "Name:\tsing-box\nUmask:\t0022\nState:\tS (sleeping)\nUid:\t590\t590\t590\t590\nGid:\t590\t590\t590\t590\n" +
+		"CapInh:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t000000001ffffc04\nUidOld:\tNope\n"
+	if got, want := uidAndCaps(status), "Uid:\t590\t590\t590\t590\nCapEff:\t0000000000000000\n"; got != want {
+		t.Errorf("uidAndCaps: %q, want %q", got, want)
 	}
-	if got, want := values["TOOL_NAME"], "Toy"; got != want {
-		t.Errorf("name %q, want %q", got, want)
-	}
-	if got, want := values["TOOL_INSTALL"], "apt-get install -y toy\n  && rm -rf /var/lib/apt/lists/*"; got != want {
-		t.Errorf("install %q, want %q", got, want)
-	}
-	if values["TOOL_EXEC"] != "" || values["TOOL_SIGNED_IN"] != "" {
-		t.Errorf("a field the file does not set is not empty: %q, %q", values["TOOL_EXEC"], values["TOOL_SIGNED_IN"])
-	}
-	// A value whose line looks like a field's own ends where the marker says.
-	out = "TOOL_NAME=Toy\n" + marker + "\nTOOL_BIN=toy\nTOOL_NAME=not a field\n" + marker + "\n"
-	values = parseFields(out, marker)
-	if got, want := values["TOOL_BIN"], "toy\nTOOL_NAME=not a field"; got != want {
-		t.Errorf("a value with a line like a field's: %q, want %q", got, want)
-	}
-	if len(values) != 2 {
-		t.Errorf("two fields, got %d: %q", len(values), values)
+	if got := uidAndCaps("Name:\tinit\n"); got != "" {
+		t.Errorf("a process without the lines: %q", got)
 	}
 }
 
