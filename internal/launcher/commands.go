@@ -11,11 +11,8 @@ import (
 // for line — test/parity.sh holds the two against each other — until the day
 // the Go launcher passes the shell launcher's tests unchanged (#34).
 
-func (s *Settings) Status(tool string) (string, error) {
-	d, err := s.LoadTool(tool)
-	if err != nil {
-		return "", err
-	}
+func (s *Settings) Status(d *Definition) (string, error) {
+	tool := d.ID
 	if err := dockerOK(); err != nil {
 		return "", err
 	}
@@ -29,6 +26,7 @@ func (s *Settings) Status(tool string) (string, error) {
 	}
 	var p *Profile
 	if s.profileAvailable() {
+		var err error
 		if p, err = s.LoadProfile(); err != nil {
 			return "", err
 		}
@@ -81,11 +79,8 @@ func (s *Settings) Status(tool string) (string, error) {
 }
 
 // Doctor's exit status: 0 when nothing failed, 1 otherwise.
-func (s *Settings) Doctor(tool string) (string, int, error) {
-	d, err := s.LoadTool(tool)
-	if err != nil {
-		return "", 1, err
-	}
+func (s *Settings) Doctor(d *Definition) (string, int, error) {
+	tool := d.ID
 	var b strings.Builder
 	ok := true
 	fail := func(text string) { fmt.Fprintf(&b, "FAIL   %s\n", text); ok = false }
@@ -97,6 +92,7 @@ func (s *Settings) Doctor(tool string) (string, int, error) {
 	}
 	var p *Profile
 	if s.profileAvailable() {
+		var err error
 		if p, err = s.LoadProfile(); err != nil {
 			return "", 1, err
 		}

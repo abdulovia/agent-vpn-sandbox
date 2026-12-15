@@ -23,10 +23,11 @@ To run a session you need an exit server; to work on the code you do not — the
 | `test/ci.sh` | Docker, the network, about five minutes | the whole thing end to end against a WireGuard peer created for the test: a session shows the tunnel's address, `verify` passes, Claude Code's own sandbox can be enabled, the sign-in proxy leaves through the tunnel, a wrong key fails closed, the launcher's life cycle, and the tools a project needs |
 | `test/launcher.sh`, `test/tool.sh`, `test/sandbox.sh`, `test/failures.sh`, `test/storm.sh` | an exit profile | the same against a real exit server |
 | `test/codex-sandbox.sh`, `test/codex-session.sh` | an exit profile; the second also an account | Codex CLI's own sandbox by effects; a real session, judged by effects |
-| `go test ./...` | Go | the launcher in Go: its pure parts — the fingerprints of the images, the profile, a tool's definition |
+| `test/ci.sh --only go` | Docker, the network, Go | a session from the launcher in Go shows the tunnel's address, answers with its own exit status, and leaves nothing behind |
+| `go test ./...` | Go | the launcher in Go: its pure parts — the fingerprints of the images, the profile, a tool's definition, the environment compose is given, the volumes of a project |
 | `test/parity.sh` | Go, Docker, an exit profile | the Go launcher and the shell one print the same `status`, `doctor` and `down`, byte for byte, from the same checkout |
 
-`test/ci.sh` runs the peer in a container where Docker Desktop is, on the host itself on Linux (with `sudo`). Its stages have names (`session`, `names`, `verify`, `claude-sandbox`, `proxy`, `wrong-key`, `launcher`, `tool`), and `--only` or `--skip` chooses among them: in CI it is two jobs in parallel, `e2e` (`--skip launcher`) and `e2e: launcher` (`--only launcher`). Each stage says how long the one before it took. `test/sandbox.sh TOOL` is what the `claude-sandbox` stage runs: `test/tools/<tool>.sh` over a tunnel of its own, for a tool the `verify` stage does not cover.
+`test/ci.sh` runs the peer in a container where Docker Desktop is, on the host itself on Linux (with `sudo`). Its stages have names (`session`, `names`, `verify`, `claude-sandbox`, `proxy`, `wrong-key`, `launcher`, `tool`, `go`), and `--only` or `--skip` chooses among them: in CI it is `e2e` (`--skip launcher,go`) and `e2e: launcher` (`--only launcher`) in parallel, and `go` (`--only go`) from the Go job, which has the toolchain. Each stage says how long the one before it took. `test/sandbox.sh TOOL` is what the `claude-sandbox` stage runs: `test/tools/<tool>.sh` over a tunnel of its own, for a tool the `verify` stage does not cover.
 
 Nothing of the sandbox keeps running after a test: each script ends with a teardown, however it ends.
 

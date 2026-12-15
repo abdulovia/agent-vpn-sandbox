@@ -30,6 +30,17 @@ func command(env []string, name string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
+// Runs a command with an environment of its own; what it wrote to either
+// stream, in the order it wrote it, and its error when it failed.
+func commandCombined(env []string, name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Env = env
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	return out.String(), err
+}
+
 // Whether Docker can be reached, with the shell launcher's message.
 func dockerOK() error {
 	if _, err := docker(os.Environ(), "info", "--format", "{{.ServerVersion}}"); err != nil {
@@ -59,13 +70,25 @@ func staleImages(current ...string) int {
 	return n
 }
 
-// compose, with the checkout's files as lib/core.sh names them: its own, and
-// the one for the tools a user added when there is one. (The file of a
-// sign-in's published ports is for the life of that sign-in's tunnel only.)
-func (s *Settings) compose(env []string, args ...string) (string, error) {
+// The arguments of a compose command, with the checkout's files as lib/core.sh
+// names them: its own, and the one for the tools a user added when there is
+// one. (The file of a sign-in's published ports is for the life of that
+// sign-in's tunnel only.)
+func (s *Settings) composeArgs(args ...string) []string {
 	files := []string{"-f", filepath.Join(s.Root, "compose.yaml")}
 	if user := filepath.Join(s.Root, "tools.d", "compose.yaml"); fileExists(user) {
 		files = append(files, "-f", user)
 	}
-	return docker(env, append(append([]string{"compose", "--project-directory", s.Root}, files...), args...)...)
+	argv := append([]string{"compose", "--project-directory", s.Root}, files...)
+	return append(argv, args...)
+}
+
+// compose: its output when it succeeds, and the reason when it does not.
+func (s *Settings) compose(env []string, args ...string) (string, error) {
+	return docker(env, s.composeArgs(args...)...)
+}
+
+// compose, with what it wrote to either stream — a log, or a check's verdict.
+func (s *Settings) composeCombined(env []string, args ...string) (string, error) {
+	return commandCombined(env, "docker", s.composeArgs(args...)...)
 }

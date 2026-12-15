@@ -27,6 +27,13 @@ type Settings struct {
 	Project     string // the directory a session sees as its project
 	TimeZone    string // the computer's, for the sessions
 	UID, GID    int    // the user the containers run as
+
+	HomeVolume    string   // mounted at /home/dev: a tool's own, once a tool is loaded
+	Profile       *Profile // the exit profile, once it is loaded
+	profileSource []byte   // as it was read, for the tunnel's copy of it
+	ours          bool     // this invocation started the tunnel that runs now
+	TunnelWait    int      // AVS_TUNNEL_WAIT: seconds a launch waits for a tunnel under running sessions
+	StaleAfter    int      // AVS_STALE_AFTER: after which a tunnel without sessions is replaced
 }
 
 const project = "avs" // the compose project, and the first word of every name
@@ -56,6 +63,9 @@ func Open() (*Settings, error) {
 	s.IdleStop, _ = strconv.Atoi(envOr("AVS_IDLE_STOP", "0"))
 	s.Tool = os.Getenv("AVS_TOOL")
 	s.SocksPort = envOr("AVS_SOCKS_PORT", "17895")
+	s.HomeVolume = project + "-home"
+	s.TunnelWait, _ = strconv.Atoi(envOr("AVS_TUNNEL_WAIT", "90"))
+	s.StaleAfter, _ = strconv.Atoi(envOr("AVS_STALE_AFTER", "120"))
 	s.Project = envOr("AVS_PROJECT", filepath.Join(root, "test", "scratch"))
 	os.MkdirAll(s.Project, 0o755)
 	return s, nil

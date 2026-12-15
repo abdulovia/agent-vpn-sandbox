@@ -37,6 +37,8 @@ func (s *Settings) profileAvailable() bool {
 	return readable(s.profileFile())
 }
 
+// The profile as it is kept, read and validated. From here on it is the
+// launch's profile (s.Profile), for whatever needs it next.
 func (s *Settings) LoadProfile() (*Profile, error) {
 	b, err := s.readProfile()
 	if err != nil || len(bytes.TrimSpace(b)) == 0 {
@@ -47,7 +49,55 @@ func (s *Settings) LoadProfile() (*Profile, error) {
 		return nil, err
 	}
 	p.SHA = fmt.Sprintf("%x", sha256.Sum256(b))
+	s.Profile, s.profileSource = p, b
 	return p, nil
+}
+
+// The profile for a tunnel: loaded, and copied into the run directory — at one
+// stable path for the life of the tunnel, since a new path on every launch
+// would make compose see a changed configuration and recreate the tunnel under
+// running sessions. The same profile is not written twice. Nothing is printed.
+func (s *Settings) ProfileForRun() error {
+	if _, err := s.LoadProfile(); err != nil {
+		return err
+	}
+	file := s.tunnelProfileFile()
+	stored, _ := os.ReadFile(file + ".sha")
+	if string(stored) != s.Profile.SHA+"\n" || !readable(file) {
+		if err := writeProfile(file, s.profileSource); err != nil {
+			return err
+		}
+		os.WriteFile(file+".sha", []byte(s.Profile.SHA+"\n"), 0o600)
+	}
+	return nil
+}
+
+func (s *Settings) tunnelProfileFile() string {
+	return filepath.Join(s.RunDir, "tunnel_profile")
+}
+
+// The run directory is the profile's protection on the host (mode 700, as the
+// shell launcher makes it); the file itself may be read by others, because
+// inside the tunnel container sing-box runs as its own user. Written beside
+// its place and renamed over it: a tunnel starting meanwhile reads a whole
+// file, or the one before.
+func writeProfile(file string, content []byte) error {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	tmp := file + ".new"
+	if err := os.WriteFile(tmp, content, 0o600); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, file)
 }
 
 func (s *Settings) readProfile() ([]byte, error) {

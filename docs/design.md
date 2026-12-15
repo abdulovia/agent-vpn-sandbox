@@ -7,7 +7,7 @@ The short version is in the README. This is the long one: what each piece does, 
 | Piece | What it is |
 |---|---|
 | `agent-vpn-sandbox` | the launcher: a bash script and nine modules in `lib/`. Runs on the host. |
-| `cmd/avs-go`, `internal/launcher/` | the launcher in Go, beside the shell one: `status`, `doctor` and `down` today, with the shell launcher's output from the same files ([the decision](decisions/0001-the-launcher-in-go.md)). `test/parity.sh` holds the two equal. |
+| `cmd/avs-go`, `internal/launcher/` | the launcher in Go, beside the shell one: `status`, `doctor` and `down`, with the shell launcher's output from the same files (`test/parity.sh` holds the two equal), and a session — `run`, `exec`, `shell` — through the tunnel's life as the shell launcher keeps it ([the decision](decisions/0001-the-launcher-in-go.md)). |
 | `compose.yaml` | two services in one network namespace: `tunnel`, and one per tool. |
 | `tunnel/` | the tunnel image: Alpine, sing-box, iptables. |
 | `base/` | the base image every tool is built from: Debian with the toolchains an agent needs, and the entrypoint with the gate. |
