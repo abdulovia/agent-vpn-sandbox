@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -z "$mode" ]; then
-  if docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -q 'Docker Desktop'; then mode=--in-docker; else mode=host; fi
+  if grep -q 'Docker Desktop' <<<"$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)"; then mode=--in-docker; else mode=host; fi
 fi
 for s in $(printf '%s' "${only:-} ${skip:-}" | tr ',' ' '); do
   case " $STAGES " in *" $s "*) ;; *) echo "test/ci.sh: no stage '$s' — the stages: $STAGES" >&2; exit 2 ;; esac
@@ -163,7 +163,7 @@ if wants go; then
   # Mac) takes the command as its arguments, util-linux's one string for -c.
   if [ "$(uname -s)" = Darwin ]; then out="$(script -q /dev/null ./avs-go shell codex -c tty </dev/null | tr -d '\r' | tail -n 1)"
   else out="$(script -qec "./avs-go shell codex -c tty" /dev/null </dev/null | tr -d '\r' | tail -n 1)"; fi
-  if printf '%s' "$out" | grep -q '/dev/pts/'; then ok "from a terminal, the session of the launcher in Go has one"; else bad "a session from a terminal, from the launcher in Go: '${out}'"; fi
+  if grep -q '/dev/pts/' <<<"$out"; then ok "from a terminal, the session of the launcher in Go has one"; else bad "a session from a terminal, from the launcher in Go: '${out}'"; fi
   if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ] && [ ! -e "$RUNDIR" ]; then
     ok "nothing of the sandbox is left after the launcher in Go"
   else bad "something of the sandbox is left after the launcher in Go"; fi
@@ -179,7 +179,7 @@ if wants names; then
     echo "the resolver of the sandbox: $(head -n 3 /etc/resolv.conf | grep nameserver | tr "\n" " ")"
   ' 2>/dev/null)"
   printf '%s\n' "$out" | sed 's/^/    /' | cut -c1-140
-  if printf '%s\n' "$out" | grep -q "getent: resolved"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
+  if grep -q "getent: resolved" <<<"$out"; then ok "names resolve through the tunnel"; else bad "names do not resolve through the tunnel"; fi
 fi
 
 if wants verify; then

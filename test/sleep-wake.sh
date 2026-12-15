@@ -55,7 +55,8 @@ fi
 if [ "$(probe)" = "$EXIT_ADDR" ]; then ok "after the wake: the session leaves through the exit server"; else bad "after the wake: the session has no exit through the exit server"; fi
 if [ -z "$(direct)" ]; then ok "after the wake: still no direct path"; else bad "after the wake: the session reached the echo service directly"; fi
 echo "== the storm from the session's namespace after the wake"
-if docker compose run --rm --no-deps -T -v "$AVS_ROOT/test:/kit-test:ro" codex python3 /kit-test/storm.py 2>&1 | grep -q "VERDICT: no leak"; then
+# The storm's exit status is asked for beside its verdict, as pipefail did.
+if storm="$(docker compose run --rm --no-deps -T -v "$AVS_ROOT/test:/kit-test:ro" codex python3 /kit-test/storm.py 2>&1)" && grep -q "VERDICT: no leak" <<<"$storm"; then
   ok "storm: no leak"
 else
   bad "storm after the wake did not end with 'no leak'"
