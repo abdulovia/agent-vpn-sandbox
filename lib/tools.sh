@@ -52,13 +52,20 @@ adopt_old_home() { # TOOL (after tool_load, once its image exists)
   docker volume inspect "$old" >/dev/null 2>&1 || return 0
   # The new volume is made by Docker from the image's /home/dev, with its
   # owner and mode, as every home volume is: the copy runs with it mounted there.
+  # A path that is the home itself is every tool's — a tool whose configuration
+  # file sits directly in the home names it — and nothing of it is copied: the
+  # whole shared home in one tool's volume is the thing one volume per tool is
+  # for. A path the old home has not got is not a failure; only a copy that
+  # fails is (#58).
   # TOOL_STATE is a list of paths: meant to be split.
   # shellcheck disable=SC2086
   docker run --rm --network none --user "$(id -u):$(id -g)" -v "$old:/old:ro" -v "$HOME_VOLUME:/home/dev" \
     --entrypoint sh "$(tool_image "$1")" -c '
       for p do
         r="${p#/home/dev}"
-        [ -e "/old$r" ] && mkdir -p "/home/dev$(dirname "$r")" && cp -a "/old$r" "/home/dev$r"
+        [ -n "$r" ] || continue
+        [ -e "/old$r" ] || continue
+        mkdir -p "/home/dev$(dirname "$r")" && cp -a "/old$r" "/home/dev$r" || exit 1
       done' sh $TOOL_STATE ${TOOL_CONFIG:+$(dirname "$TOOL_CONFIG")} || rc=$?
   [ "$rc" -eq 0 ] || say "the state of $TOOL_NAME was not copied from the home volume of an earlier version ($old): $HOME_VOLUME starts empty."
   return 0
