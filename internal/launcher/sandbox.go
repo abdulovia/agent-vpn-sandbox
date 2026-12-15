@@ -34,6 +34,7 @@ type container struct {
 			Status string
 			Log    []struct {
 				Start  string // as Docker reports it
+				End    string // and when the check ended
 				Output string
 			}
 		}
@@ -54,6 +55,26 @@ func inspectTunnel() *container {
 		return nil
 	}
 	return &c[0]
+}
+
+// A label of the container's, or nothing.
+func (c *container) Label(name string) string {
+	if c == nil {
+		return ""
+	}
+	return c.Config.Labels[name]
+}
+
+// Of a container that runs, what its healthcheck says; absent when there is
+// no container at all.
+func (c *container) health() string {
+	if c == nil {
+		return "absent"
+	}
+	if c.State.Health == nil {
+		return ""
+	}
+	return c.State.Health.Status
 }
 
 // absent | stopped | starting | healthy | unhealthy — the shell launcher's words.
@@ -115,6 +136,15 @@ func liveSessions() int {
 		"--filter", "label=com.docker.compose.project="+project,
 		"--filter", "label=com.docker.compose.oneoff=True")
 	return len(lines(out))
+}
+
+// Sessions: the one-off tool containers `compose run` starts and has not taken away.
+func (s *Settings) LiveSessions() int { return liveSessions() }
+
+// Whether the tunnel's container is among the running ones.
+func tunnelRunning() bool {
+	out, _ := docker(os.Environ(), "ps", "-q", "--filter", "name=^/"+tunnelContainer+"$")
+	return len(lines(out)) > 0
 }
 
 func lines(out string) []string {

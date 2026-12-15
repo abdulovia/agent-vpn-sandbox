@@ -148,15 +148,17 @@ func TestLastExitCheck(t *testing.T) {
 		Status string
 		Log    []struct {
 			Start  string
+			End    string
 			Output string
 		}
 	}{Status: "healthy"}
 	c.State.Health.Log = []struct {
 		Start  string
+		End    string
 		Output string
 	}{
-		{"2026-12-02T10:00:00Z", "egress: the address seen is not the exit's\n  seen 203.0.113.9\n"},
-		{"2026-12-02T10:00:30.5Z", "egress: ok"},
+		{"2026-12-02T10:00:00Z", "2026-12-02T10:00:06Z", "egress: the address seen is not the exit's\n  seen 203.0.113.9\n"},
+		{"2026-12-02T10:00:30.5Z", "2026-12-02T10:00:31Z", "egress: ok"},
 	}
 	if want := "2026-12-02 10:00:30.5 +0000 UTC egress: ok"; lastExitCheck(&c) != want {
 		t.Errorf("last exit check %q, want %q", lastExitCheck(&c), want)

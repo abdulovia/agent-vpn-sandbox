@@ -7,7 +7,8 @@
 #   test/ci.sh               the peer on this host (Linux, with sudo)
 #   test/ci.sh --in-docker   the peer in a container (Docker Desktop)
 #   --only NAMES, --skip NAMES   some of the stages, comma-separated; their names:
-#                             session names verify claude-sandbox proxy wrong-key launcher tool
+#                             session names verify claude-sandbox proxy wrong-key launcher tool go
+#                             (go needs the Go toolchain: CI runs it from the Go job alone)
 # With no argument: the container where Docker Desktop is, the host elsewhere.
 # Needs Docker and the network: minutes, not tens of them, and each stage says
 # how long the one before it took.
@@ -28,7 +29,7 @@ mkdir -p "$AVS_PROJECT"
 WG_INSIDE=10.99.0.2
 WG_PORT=51820
 PEER_CONTAINER=avs-wg-peer
-STAGES="session names verify claude-sandbox proxy wrong-key launcher tool"
+STAGES="session names verify claude-sandbox proxy wrong-key launcher tool go"
 mode="" only="" skip=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -144,6 +145,29 @@ if wants session; then
   log "a session: the outside world is shown the tunnel's inside address"
   out="$(./agent-vpn-sandbox shell codex -c 'curl -s --max-time 10 "$AVS_ECHO_V4"' 2>/dev/null | tail -n 1)"   # the gate prints its line first
   if [ "$out" = "$WG_INSIDE" ]; then ok "a request from inside the sandbox shows $WG_INSIDE"; else bad "got '${out:-nothing}'"; why /dev/null; fi
+fi
+
+if wants go; then
+  log "the launcher in Go: a session from it"
+  # The proof of the stage before, from the other launcher: a session from the
+  # Go launcher runs over the same files, answers with its own exit status,
+  # and leaves nothing behind.
+  go build -o avs-go ./cmd/avs-go 2>"$dir/go-build.err" || bad "the launcher in Go does not build: $(tail -n 3 "$dir/go-build.err" | tr '\n' ' ')"
+  out="$(./avs-go shell codex -c "curl -s --max-time 10 $echo_url" 2>/dev/null | tail -n 1)"
+  if [ "$out" = "$WG_INSIDE" ]; then ok "a session from the launcher in Go shows $WG_INSIDE"; else bad "from the launcher in Go got '${out:-nothing}'"; why /dev/null; fi
+  ./avs-go shell codex -c 'exit 7' >/dev/null 2>&1 </dev/null; rc=$?
+  if [ "$rc" -eq 7 ]; then ok "a session's exit status is the launch's"; else bad "a session that ends with 7 ended the launch in Go with $rc"; fi
+  out="$(./avs-go run codex --version 2>/dev/null </dev/null | tail -n 1)"
+  if [ -n "$out" ]; then ok "the tool's own arguments reach it, unattended: $(printf '%s' "$out" | cut -c1-60)"; else bad "avs-go run codex --version printed nothing"; fi
+  # A terminal without a person, as test/launcher.sh gives one: BSD script (a
+  # Mac) takes the command as its arguments, util-linux's one string for -c.
+  if [ "$(uname -s)" = Darwin ]; then out="$(script -q /dev/null ./avs-go shell codex -c tty </dev/null | tr -d '\r' | tail -n 1)"
+  else out="$(script -qec "./avs-go shell codex -c tty" /dev/null </dev/null | tr -d '\r' | tail -n 1)"; fi
+  if printf '%s' "$out" | grep -q '/dev/pts/'; then ok "from a terminal, the session of the launcher in Go has one"; else bad "a session from a terminal, from the launcher in Go: '${out}'"; fi
+  if [ -z "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT")" ] && [ ! -e "$RUNDIR" ]; then
+    ok "nothing of the sandbox is left after the launcher in Go"
+  else bad "something of the sandbox is left after the launcher in Go"; fi
+  rm -f "$PWD/avs-go"
 fi
 
 if wants names; then

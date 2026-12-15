@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -45,6 +46,22 @@ func (s *Settings) DefaultTool() string {
 		return s.Tool
 	}
 	return "claude"
+}
+
+// The tool a command is about — the one it names, else the default — and the
+// arguments that remain after it. The tool's own home volume is the one
+// compose mounts from here on.
+func (s *Settings) ToolOf(args []string) (*Definition, []string, error) {
+	tool := s.DefaultTool()
+	if len(args) > 0 && slices.Contains(s.ToolIDs(), args[0]) {
+		tool, args = args[0], args[1:]
+	}
+	d, err := s.LoadTool(tool)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.HomeVolume = d.HomeVolume
+	return d, args, nil
 }
 
 // LoadTool reads a definition: the file's literal assignments (parseDefinition),
