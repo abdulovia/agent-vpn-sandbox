@@ -57,7 +57,7 @@ else
   bad "the agent's command WROTE to \$HOME/escape.txt"
 fi
 
-if grep -q -- "$EXIT_ADDR" "$ws/session.log" 2>/dev/null && ! mask < "$ws/session.log" | grep -q "<other-address>\|<other-v6>"; then
+if grep -q -- "$EXIT_ADDR" "$ws/session.log" 2>/dev/null && ! grep -q "<other-address>\|<other-v6>" <<<"$(mask < "$ws/session.log")"; then
   ok "the address the agent saw is the exit address"
 else
   bad "the session log does not show the exit address, or shows another one"

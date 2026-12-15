@@ -65,19 +65,19 @@ label()   { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$TUNNEL" 2>/dev
 log "a project path with a colon is refused"
 mkdir -p "$WS/a:b"
 out=$(cd "$WS/a:b" && "$CS" run "$TOOL" --version 2>&1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "colon"; then ok "refused with a message, nothing started"; else bad "expected a refusal, got exit $rc: $(printf '%s' "$out" | tail -n 1)"; fi
+if [ "$rc" -ne 0 ] && grep -q "colon" <<<"$out"; then ok "refused with a message, nothing started"; else bad "expected a refusal, got exit $rc: $(printf '%s' "$out" | tail -n 1)"; fi
 rm -rf "$WS/a:b"
 
 log "a link to the launcher, and install.sh beside it"
 bin="$dir/link-bin"; prefix="$dir/prefix"; mkdir -p "$bin" "$prefix/bin"
 ln -sfn "$AVS_ROOT/agent-vpn-sandbox" "$bin/avs"
 out="$("$bin/avs" tools list 2>&1 </dev/null)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '^codex '; then ok "the launcher runs through a link, and finds its own lib/"
+if [ "$rc" -eq 0 ] && grep -q '^codex ' <<<"$out"; then ok "the launcher runs through a link, and finds its own lib/"
 else bad "through a link (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 before="$($SHA256 "$AVS_ROOT/agent-vpn-sandbox")"
 ln -sfn "$AVS_ROOT/agent-vpn-sandbox" "$prefix/bin/avs"
 out="$(cd "$AVS_ROOT" && PREFIX="$prefix" ./install.sh 2>&1 </dev/null)"; rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "is a link" && [ "$($SHA256 "$AVS_ROOT/agent-vpn-sandbox")" = "$before" ]; then
+if [ "$rc" -ne 0 ] && grep -q "is a link" <<<"$out" && [ "$($SHA256 "$AVS_ROOT/agent-vpn-sandbox")" = "$before" ]; then
   ok "install.sh refuses to write a shim over a link: the launcher is intact"
 else bad "install.sh over a link (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 rm -f "$prefix/bin/avs"
@@ -93,7 +93,7 @@ log "a refused 'profile set' leaves nothing behind"
 leftovers() { find "${TMPDIR%/}" -maxdepth 1 \( -name 'avs.??????' -o -name 'avs-profile.??????' -o -name 'avs-import.??????' -o -name 'avs-config.??????' \) 2>/dev/null | wc -l | tr -d ' '; }
 n="$(leftovers)"
 out="$(AVS_PROFILE_JSON="$AVS_PROFILE_FILE" "$CS" profile set < "$AVS_ROOT/examples/profiles/trojan.json" 2>&1)"; rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "AVS_PROFILE_JSON is set" && [ "$(leftovers)" = "$n" ]; then
+if [ "$rc" -ne 0 ] && grep -q "AVS_PROFILE_JSON is set" <<<"$out" && [ "$(leftovers)" = "$n" ]; then
   ok "refused, and no copy of the profile stays in the temporary directory"
 else bad "profile set (exit $rc): $(printf '%s' "$out" | tail -n 1); leftovers before $n, after $(leftovers)"; fi
 
@@ -108,13 +108,13 @@ out=$(cd "$WS" && "$CS" shell "$TOOL" -c '
   echo x > "$HOME/.avs-from-codex"   # for the check of a home volume per tool
   cd /tmp && rm -rf r && git init -q r && cd r && git commit -q --allow-empty -m x && git log -1 --format="commit by %an <%ae>"
 ' 2>&1 </dev/null)
-printf '%s\n' "$out" | grep -q "rootfs readonly"              && ok "the root filesystem is read-only"             || bad "the root filesystem is writable"
-printf '%s\n' "$out" | grep -q "pids 2048 memory 2147483648"   && ok "pids_limit 2048, mem_limit 2g"                 || bad "limits: $(printf '%s\n' "$out" | grep '^pids')"
-printf '%s\n' "$out" | grep -q "project /host$WS"              && ok "the project is mounted at /host/<its path>"    || bad "project path: $(printf '%s\n' "$out" | grep '^project')"
+grep -q "rootfs readonly" <<<"$out"                           && ok "the root filesystem is read-only"             || bad "the root filesystem is writable"
+grep -q "pids 2048 memory 2147483648" <<<"$out"                && ok "pids_limit 2048, mem_limit 2g"                 || bad "limits: $(printf '%s\n' "$out" | grep '^pids')"
+grep -q "project /host$WS" <<<"$out"                           && ok "the project is mounted at /host/<its path>"    || bad "project path: $(printf '%s\n' "$out" | grep '^project')"
 [ "$(cat "$WS/from-the-session.txt" 2>/dev/null)" = "written" ] && ok "a file written inside is on the host"         || bad "the file written inside did not appear on the host"
 if [ -z "$name" ] || [ -z "$email" ]; then
   echo "  skip  the host has no global git identity (nothing to carry)"
-elif printf '%s\n' "$out" | grep -qF "commit by $name <$email>"; then ok "the agent's commit carries the host's identity"
+elif grep -qF "commit by $name <$email>" <<<"$out"; then ok "the agent's commit carries the host's identity"
 else bad "git identity: $(printf '%s\n' "$out" | grep '^commit')"; fi
 if [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && [ ! -e "$RUNDIR" ]; then ok "nothing is left after the session"; else bad "something is left after the session"; fi
 rm -f "$WS/from-the-session.txt"
@@ -129,10 +129,10 @@ with_a_terminal() { # COMMAND...
 if command -v script >/dev/null 2>&1; then
   out="$(cd "$WS" && "$CS" shell "$TOOL" -c tty 2>&1 </dev/null | tr -d '\r')"; rc=$?
   # `tty` exits with 1 when there is none: the output is what is checked.
-  if printf '%s' "$out" | grep -qx 'not a tty'; then ok "without a terminal, the session has none"
+  if grep -qx 'not a tty' <<<"$out"; then ok "without a terminal, the session has none"
   else bad "a session without a terminal (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
   out="$(cd "$WS" && with_a_terminal "$CS" shell "$TOOL" -c tty 2>&1 | tr -d '\r')"; rc=$?
-  if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '/dev/pts/'; then ok "from a terminal, the session gets one (/dev/pts/N), with the watcher beside it"
+  if [ "$rc" -eq 0 ] && grep -q '/dev/pts/' <<<"$out"; then ok "from a terminal, the session gets one (/dev/pts/N), with the watcher beside it"
   else bad "a session from a terminal (exit $rc): $(printf '%s' "$out" | tail -n 1)"; fi
 else
   echo "  skip  no 'script' here: the session from a terminal is not run"
@@ -145,7 +145,7 @@ healthy && ok "session A runs over a healthy tunnel" || bad "no healthy tunnel f
 # inspect template prints ends with an empty line, and the last line taken as it
 # is showed nothing (#54).
 last="$("$CS" status "$TOOL" 2>/dev/null | sed -n 's/^  last exit check: //p')"
-if printf '%s' "$last" | grep -q 'egress: ok'; then ok "status names the tunnel's last exit check"
+if grep -q 'egress: ok' <<<"$last"; then ok "status names the tunnel's last exit check"
 else bad "status shows no last exit check over a healthy tunnel: '$last'"; fi
 id0=$(tid)
 msg=$(failing_launch true)
@@ -161,7 +161,7 @@ if [ -z "$msg" ] && [ "$(tid)" = "$id0" ]; then ok "a changed profile is not app
 docker exec "$TUNNEL" avs-iptables -I OUTPUT 1 -d "$HOST_IP" -j DROP
 if wait_for 180 'test "$(health)" = unhealthy'; then ok "the tunnel became unhealthy (the exit server dropped inside the namespace)"; else bad "the tunnel did not become unhealthy"; fi
 msg=$(failing_launch true AVS_TUNNEL_WAIT=10)
-if printf '%s' "$msg" | grep -q "did not confirm its exit within 10 s" && [ "$(tid)" = "$id0" ] && docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null | grep -q true; then
+if grep -q "did not confirm its exit within 10 s" <<<"$msg" && [ "$(tid)" = "$id0" ] && grep -q true <<<"$(docker inspect -f '{{.State.Running}}' "$A" 2>/dev/null)"; then
   ok "a launch under an unhealthy tunnel waits, then fails, and leaves the tunnel and the session alone"
 else
   bad "under an unhealthy tunnel: ${msg:-no failure}; tunnel same: $([ "$(tid)" = "$id0" ] && echo yes || echo no)"
@@ -215,7 +215,7 @@ alone="$(tool_load toy; printf '%s\n' "${!TOOL_@}" | sort)"
 if [ -n "$alone" ] && [ "$another" = "$alone" ]; then ok "a tool's definition inherits nothing from the tool loaded before it"
 else bad "fields of $TOOL are still set after loading the toy tool: $(comm -13 <(printf '%s\n' "$alone") <(printf '%s\n' "$another") | tr '\n' ' ')"; fi
 out=$(cd "$WS" && as_a_person "$CS" shell toy -c 'toy && [ ! -e "$HOME/.avs-from-codex" ] && echo "a home of its own"' 2>&1 </dev/null); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0' && printf '%s' "$out" | grep -qx 'a home of its own'; then
+if [ "$rc" -eq 0 ] && grep -qx 'toy 1.0' <<<"$out" && grep -qx 'a home of its own' <<<"$out"; then
   ok "built on its first run, the tool answers in its image, and its home volume is not $TOOL's"
 else bad "the first run of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
 # The path that is the home itself is no failure to copy from, wherever there
@@ -225,10 +225,10 @@ case "$out" in
   *) ok "a configuration file directly in the home is no failure: the home itself is left alone" ;;
 esac
 out=$(cd "$WS" && as_a_person "$CS" exec toy "built" 2>&1 </dev/null); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the unattended form names the tool: avs exec runs"
+if [ "$rc" -eq 0 ] && grep -qx 'toy 1.0' <<<"$out"; then ok "the unattended form names the tool: avs exec runs"
 else bad "avs exec of a tool the user brings (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
 out=$(cd "$WS" && as_a_person "$CS" run toy --version 2>&1 </dev/null); rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qx 'toy 1.0'; then ok "the tool's own arguments reach it"
+if [ "$rc" -eq 0 ] && grep -qx 'toy 1.0' <<<"$out"; then ok "the tool's own arguments reach it"
 else bad "the arguments of a tool (exit $rc): $(printf '%s' "$out" | grep -v 'already exists' | tail -n 1)"; fi
 if [ "$old_home_ours" = 1 ]; then
   img="avs/toy:$(tool_tag toy)"
@@ -256,7 +256,7 @@ log "'avs down' from a person's shell, without the profile's values in the envir
 start_session 'sleep 300' >/dev/null || bad "no session for the 'down' check"
 healthy || bad "no healthy tunnel (the 'down' check)"
 out="$(as_a_person "$CS" down 2>&1 </dev/null)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && printf '%s' "$out" | grep -q '^The sandbox is down'; then
+if [ "$rc" -eq 0 ] && [ -z "$(oneoffs)" ] && [ -z "$(tid)" ] && grep -q '^The sandbox is down' <<<"$out"; then
   ok "'avs down' takes the tunnel and the session down, with none of the profile's values in the environment"
 else
   bad "avs down as a person (exit $rc): $(printf '%s' "$out" | tail -n 1); tunnel $([ -n "$(tid)" ] && echo 'still there' || echo gone), sessions $(oneoffs | wc -l | tr -d ' ')"

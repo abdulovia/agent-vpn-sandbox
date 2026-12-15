@@ -13,7 +13,9 @@ sh_scripts=(tunnel/entrypoint.sh tunnel/avs-iptables shared/egress-check.sh test
 if command -v shellcheck >/dev/null 2>&1; then
   sc() { shellcheck "$@"; }
 else
-  image=koalaman/shellcheck:stable@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d
+  # Pinned by its digest: the image of 0.12.0, which knows SC2337 — a `grep -q`
+  # at the end of a pipe under pipefail (#59). A tag alone would move.
+  image=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
   sc() { docker run --rm -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -v "$ROOT:/mnt:ro" -w /mnt "$image" "$@"; }
 fi
 
@@ -29,7 +31,7 @@ done
 echo "== the helpers the tests call are the ones lib/env.sh defines"
 # A helper renamed and a caller missed once: the test then fails at runtime only.
 helpers="$(grep -hoE '\b(sb|kit)_[a-z_]+' test/*.sh test/lib/*.sh | sort -u | tr '\n' ' ')"
-if printf '%s' "$helpers" | grep -q 'kit_'; then echo "  a helper of the old names is still called: $helpers"; rc=1; fi
+if grep -q 'kit_' <<<"$helpers"; then echo "  a helper of the old names is still called: $helpers"; rc=1; fi
 for h in $helpers; do
   grep -qE "^(function )?$h\(\)" test/lib/env.sh || { echo "  $h is called but not defined in test/lib/env.sh"; rc=1; }
 done
