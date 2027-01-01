@@ -3,6 +3,6 @@
   "private": true,
   "description": "Claude Code for its tool image; versions and integrity live in package-lock.json",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.333"
+    "@anthropic-ai/claude-code": "2.1.358"
   }
 }
