@@ -3,6 +3,6 @@
   "private": true,
   "description": "Codex CLI for its tool image; versions and integrity live in package-lock.json",
   "dependencies": {
-    "@openai/codex": "0.172.0"
+    "@openai/codex": "0.180.0"
   }
 }
