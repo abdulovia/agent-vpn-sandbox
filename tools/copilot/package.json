@@ -3,6 +3,6 @@
   "private": true,
   "description": "GitHub Copilot CLI for its tool image; versions and integrity live in package-lock.json",
   "dependencies": {
-    "@github/copilot": "1.0.117"
+    "@github/copilot": "1.0.129"
   }
 }
